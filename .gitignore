@@ -1,0 +1,28 @@
+# Environnements et caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+# Données personnelles produites par Jarvis à l'usage (jamais publiées)
+*.log
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.jsonl
+jarvis_*.json
+sauvegardes_conversations/
+brouillon/
+diagnostic.txt
+# Sauvegardes de versions et brouillons
+*_sauvegarde.py
+modules/_bon/
+# Gros fichiers et bibliothèques tierces
+NVIDIA-cuDNN/
+models/
+*.wav
+*.gguf
+*.safetensors
+# Fichier de travail privé
+feuille_de_route.md
+# Données et moteurs installés sur la machine (dossier de données par défaut)
+data/

@@ -1,0 +1,15 @@
+{
+  "user_name": "Alex",
+  "data_root": "",
+  "model_dirs": [],
+  "search_roots": [],
+  "city": {
+    "name": "Lyon",
+    "latitude": 45.764,
+    "longitude": 4.8357,
+    "timezone": "Europe/Paris",
+    "aliases": [
+      "lion"
+    ]
+  }
+}

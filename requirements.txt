@@ -1,0 +1,15 @@
+# Dépendances Python de Jarvis (environnement principal, Python 3.12, Windows 11).
+# Versions relevées dans l'environnement de développement ; à valider sur une machine vierge (étape en cours).
+faster-whisper==1.2.1      # reconnaissance vocale (CUDA : bibliothèques CUDA 12 + cuDNN 9 à installer séparément)
+ddgs==9.16.1               # recherche web (DuckDuckGo), sans clé API
+uiautomation==2.0.29       # lecture/pilotage des fenêtres Windows (UI Automation)
+numpy                      # sphère visuelle du mode vocal (déjà imposé par la dictée : aucune installation en plus ; version laissée libre pour ne pas entrer en conflit)
+
+# Chaîne audio de la dictée, figée sur les versions de l'environnement qui fonctionne (Python 3.12, Windows 11).
+# Pourquoi : faster-whisper n'impose que « av>=11 » ; sans ces lignes, pip prend la toute dernière version de av, qui peut casser la
+# dictée (constaté : « TypeError: open() got an unexpected keyword argument 'metadata_errors' » sur une installation neuve).
+av==18.1.0
+ctranslate2==4.8.4
+onnxruntime==1.31.1
+tokenizers==0.23.3
+huggingface_hub==2.3.0
