@@ -30,9 +30,15 @@ Pistes agentiques liées :
 
 ## 2. Lire et comprendre ce qu'on donne à Jarvis
 
-* **Glisser-déposer / coller dans le chat** (fichiers, captures, texte), avec une petite pastille sous la zone de saisie pour retirer un élément.
-* **Documents :** texte, Markdown, CSV, JSON, code, Word, Excel et PDF avec texte ; réponse à partir du contenu (résumé, points importants, question précise, erreurs). Un document trop long est coupé avec un avertissement explicite ; les PDF scannés demandent de la reconnaissance de texte et sont refusés avec un message clair pour l'instant.
-* **Images et captures :** demande un modèle de vision local (à choisir et à mesurer), ajouté à l'installateur et vérifié par rapport à la mémoire de la carte.
+**Fait (V8.76 à V8.77), module `documents` :**
+* **Glisser-déposer, coller (Ctrl+V) ou bouton 📎** dans le chat, avec une petite pastille (et un aperçu pour les images) au-dessus de la zone de saisie pour retirer un élément.
+* **Documents :** texte, Markdown, CSV, JSON, code, Word, Excel, PowerPoint et PDF avec texte (le lecteur de PDF `pypdf` s'installe avec `Installer_lecture_PDF.bat` ou l'installateur) ; réponse à partir du contenu (résumé, points importants, question précise, erreurs). Le texte du fichier n'est donné au modèle que pour ce message et n'est jamais enregistré dans la conversation. Un document trop long est coupé avec un avertissement explicite.
+* **Images et captures :** lues par un petit **modèle de vision local** via Ollama (`qwen3-vl:4b` par défaut, environ 3,3 Go ; `2b` et `8b` au choix). Jarvis ne le télécharge **qu'après votre « OK »** (« installe le modèle de vision »), suit le téléchargement dans le panneau des tâches en cours et relit la liste d'Ollama à la fin avant de dire que c'est prêt. La page réduit les grandes photos (1280 px) avant l'envoi. Sans le modèle, Jarvis dit qu'il ne peut pas voir l'image : il ne devine jamais. Un petit modèle peut se tromper : sa description est présentée comme telle.
+
+**Reste à faire :**
+* **PDF scannés** : ils demandent une reconnaissance de texte (OCR) et sont refusés avec un message clair pour l'instant.
+* **Recherche par contenu** : retrouver et classer des fichiers sur tout le disque d'après ce qu'il y a *dedans* (index du texte, descriptions d'images), pas seulement d'après les noms.
+* Mesurer le modèle de vision par rapport à la mémoire des petites cartes et proposer la bonne taille à l'installation.
 
 ## 3. Mieux sur les machines modestes
 
@@ -68,6 +74,7 @@ Pistes agentiques liées :
 
 ## 7. Qualité et compréhension
 
+* **Fait (V8.78) : noms mal dictés.** Les noms sont comparés par leur *son* (prononciation française) en plus des lettres : « qubitorent », « cubit torrent » ou « QB torrent » désignent tous qBittorrent. Un son proche est une piste, pas une preuve : Jarvis demande « C'est bien celle-là ? » et n'agit qu'après votre « oui », puis retient le nom. Reste à faire : le même rapprochement par le son pour les fichiers et les dossiers, et pour les noms entendus par le moteur vocal dans d'autres langues.
 * Un post-filtre qui attrape les affirmations fausses du modèle de langage (« c'est fait », « aucun doublon trouvé ») avant de les afficher.
 * Une meilleure couche de compréhension fondée sur un petit modèle local pour ce que les règles ne reconnaissent pas.
 * Studio d'images : image vers image et retouche à partir d'une image réelle ou générée (« modifie la tête »).

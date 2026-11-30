@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.76.0"
+VERSION = "8.78.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -171,10 +171,10 @@ HTML = r'''<!doctype html>
 .conv-dialog-actions button.confirm{background:#39618b;border-color:#507fb1;color:white}
 .conv-dialog-actions button.delete-confirm{background:#793541;border-color:#a14a59}
 
-.attach-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}.pj-chip{display:inline-flex;align-items:center;gap:6px;background:#1a2a40;border:1px solid #35465f;border-radius:999px;padding:3px 6px 3px 10px;font-size:12px;color:var(--text);max-width:100%}.pj-chip .iconbtn{padding:0 6px;font-size:11px}.pj-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pj-wait{opacity:.8}.drop-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#05080dcc;color:var(--text);font-size:20px;border:3px dashed #74b7ff;pointer-events:none;text-align:center;padding:30px}
+.attach-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}.pj-chip{display:inline-flex;align-items:center;gap:6px;background:#1a2a40;border:1px solid #35465f;border-radius:999px;padding:3px 6px 3px 10px;font-size:12px;color:var(--text);max-width:100%}.pj-chip .iconbtn{padding:0 6px;font-size:11px}.pj-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pj-wait{opacity:.8}.pj-thumb{width:28px;height:28px;object-fit:cover;border-radius:6px;margin-left:-4px;background:#0d1522}.pj-chips .pj-thumb{width:64px;height:64px;margin:0 0 0 -4px}.pj-chips .pj-chip{padding:4px 10px 4px 4px;border-radius:12px}.drop-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#05080dcc;color:var(--text);font-size:20px;border:3px dashed #74b7ff;pointer-events:none;text-align:center;padding:30px}
 .chat-img{margin-top:8px}.chat-img img{max-width:100%;max-height:420px;border-radius:10px;cursor:zoom-in;display:block}.queue-head{display:flex;justify-content:space-between;align-items:center}.qsub{color:#7aa7ff;font-size:10px}.queue-mini{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;font-size:11px;padding:1px 6px;cursor:pointer}.queue-panel{padding:0 8px;display:flex;flex-direction:column;gap:3px;max-height:230px;overflow:auto}.queue-empty{color:var(--muted);font-size:11px;padding:2px 2px}.qrow{display:flex;align-items:center;gap:6px;font-size:12px;padding:4px 6px;border-radius:8px;background:rgba(255,255,255,.04);cursor:pointer;position:relative;user-select:none}.qrow:hover{background:rgba(255,255,255,.08)}.qrow .qt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qrow .qi{width:16px;text-align:center;flex:none}.qrow.fin .qt{color:var(--muted)}.qrow .qx,.qrow .qr{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:0 3px;flex:none}.qrow .qx:hover{color:#ff7b7b}.qgrip{cursor:grab;color:var(--muted);touch-action:none;flex:none;font-size:11px;padding:0 2px}.qrow.drag{opacity:.55;outline:1px dashed var(--muted)}.qline{height:2px;background:#7aa7ff;border-radius:2px}.qspin{display:inline-block;width:11px;height:11px;border:2px solid rgba(255,255,255,.25);border-top-color:#7aa7ff;border-radius:50%;animation:qspin 0.9s linear infinite}@keyframes qspin{to{transform:rotate(360deg)}}.queue-banner{margin:0 8px 4px;padding:4px 8px;border-radius:8px;background:rgba(255,196,77,.12);color:#ffd27a;font-size:12px;display:flex;justify-content:space-between;align-items:center}.queue-banner button{background:none;border:1px solid #ffd27a;color:#ffd27a;border-radius:6px;font-size:11px;cursor:pointer;padding:1px 6px}.sidebar-note.mini{padding:4px 8px;font-size:11px;opacity:.75}.gpu-panel{position:fixed;left:12px;bottom:56px;width:330px;max-height:70vh;overflow:auto;z-index:60;background:var(--panel,#10151f);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:12px;box-shadow:0 8px 30px rgba(0,0,0,.5)}.gpu-panel.hidden{display:none}.gpu-title{font-weight:600;font-size:13px}.gpu-row{display:flex;justify-content:space-between;align-items:center;gap:8px}.gpu-prio{justify-content:flex-start;align-items:flex-start;color:var(--muted);cursor:pointer}.gpu-bar{height:8px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden}.gpu-bar>div{height:100%;background:#7aa7ff}.gpu-msg{white-space:pre-wrap;color:#9be29b}.gpu-err{color:#ff7b7b}
 </style></head>
-<body><div id="dropOverlay" class="drop-overlay hidden">📎 Dépose ton fichier ici : je le lis (texte, Word, Excel, PowerPoint, PDF)</div><div class="app">
+<body><div id="dropOverlay" class="drop-overlay hidden">📎 Dépose ton fichier ici : je le lis (texte, Word, Excel, PowerPoint, PDF) ou je regarde l'image</div><div class="app">
 <aside class="sidebar"><div class="brand"><div class="logo">J</div><div><h1>JARVIS</h1><p>Assistant privé local · V__JARVIS_VERSION__</p></div></div>
 <button id="newChat" class="newchat">＋ Nouvelle conversation</button><div class="side-label">Conversations</div><div id="conversationList" class="conversation-list"></div><div class="side-label">Tâches en cours</div><div id="jobPanel" class="queue-panel"><div class="queue-empty">Rien en cours</div></div><div class="side-label queue-head"><span>Liste d’attente</span><button id="queueStartAll" class="queue-mini hidden" type="button" title="Lancer les tâches mises en pause (⏸), une par une">▶ Tout lancer</button><button id="queuePause" class="queue-mini hidden" type="button" title="Mettre la file en pause (la tâche en cours se termine)">⏸</button></div><div id="queueBanner" class="queue-banner hidden"><span>File en pause</span><button id="queueResume" type="button">▶ Reprendre</button></div><div id="queuePanel" class="queue-panel"><div class="queue-empty">Rien en attente</div></div>
 <div class="side-label">État des services</div>
@@ -1378,12 +1378,17 @@ const CARNET_OPEN_RE=/^(?:jarvis[ ,]+)?(?:peux[ -]tu\s+)?(?:ouvre|ouvrir|affiche
 // V8.76.0 : fichiers joints — glisser-déposer, coller (Ctrl+V) ou 📎. Le fichier est lu par le module Documents (texte, Word, Excel, PowerPoint, PDF) ;
 // le message garde un repère [[pj:…]] qui devient une pastille 📎 dans la page et que le serveur remplace par le texte lu quand il parle au modèle.
 function pjSplit(text){const files=[];const t=String(text||'').replace(/\[\[pj:([0-9a-f]{12})(?::([^\]]{0,120}))?\]\]/g,(m,id,name)=>{files.push({id,name:name||'fichier'});return ''}).replace(/\n{3,}/g,'\n\n').trim();return {text:t,files}}
-function pjChips(files){const box=document.createElement('div');box.className='pj-chips';for(const f of files){const c=document.createElement('span');c.className='pj-chip';c.textContent='📎 '+f.name;c.title='Fichier joint';box.append(c)}return box}
+// V8.77 : une image jointe s'affiche en petit (son identifiant sert à la relire dans le module Documents ; si elle n'est plus gardée, l'aperçu disparaît et la pastille reste)
+const pjIsImage=name=>/\.(?:png|jpe?g|gif|webp|bmp)$/i.test(String(name||''));
+function pjThumb(id){const i=document.createElement('img');i.className='pj-thumb';i.alt='';i.addEventListener('load',()=>{try{URL.revokeObjectURL(i.src)}catch(e){}});i.addEventListener('error',()=>i.remove());
+  fetch('/api/mod/documents/image?id='+encodeURIComponent(id)).then(r=>{if(!r.ok)throw new Error();return r.blob()}).then(b=>{i.src=URL.createObjectURL(b)}).catch(()=>i.remove());return i}   // par fetch : toute requête de Jarvis porte son jeton, une balise <img> ne peut pas l'envoyer
+function pjChips(files){const box=document.createElement('div');box.className='pj-chips';for(const f of files){const c=document.createElement('span');c.className='pj-chip';if(pjIsImage(f.name))c.append(pjThumb(f.id));c.append(document.createTextNode('📎 '+f.name));c.title='Fichier joint';box.append(c)}return box}
 let pjPending=[],pjBusy=0;
 function pjBar(){
   const bar=document.getElementById('attachBar');bar.replaceChildren();
   for(const f of pjPending){
     const c=document.createElement('span');c.className='pj-chip';c.dataset.id=f.id;
+    if(f.kind==='image')c.append(pjThumb(f.id));
     c.append(document.createTextNode('📎 '+f.name+(f.kind&&f.kind!=='image'?' · '+f.kind:'')+(f.note?' · '+f.note:'')));c.title=f.note||'';
     const x=document.createElement('button');x.type='button';x.className='iconbtn';x.textContent='✕';x.title='Retirer ce fichier';x.setAttribute('aria-label','Retirer '+f.name);
     x.addEventListener('click',()=>{pjPending=pjPending.filter(p=>p!==f);pjBar();fetch('/api/mod/documents/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:f.id})}).catch(()=>{})});
@@ -1392,6 +1397,20 @@ function pjBar(){
   if(pjBusy){const w=document.createElement('span');w.className='pj-chip pj-wait';w.textContent='⏳ lecture en cours…';bar.append(w)}
   bar.classList.toggle('hidden',!pjPending.length&&!pjBusy);
 }
+// V8.77 : une photo de téléphone fait 5 à 10 Mo et le modèle de vision ne gagne rien au-delà de ~1280 pixels : la page la réduit avant de l'envoyer (jamais le fichier d'origine).
+// En cas de doute (format inconnu, navigateur sans createImageBitmap, échec), l'image part telle quelle.
+async function pjPrepare(file){
+  if(!/^image\/(?:png|jpe?g|webp|bmp|gif)$/i.test(file.type||'')||!window.createImageBitmap)return file;
+  try{
+    const bmp=await createImageBitmap(file),w=bmp.width,h=bmp.height,k=Math.min(1,1280/Math.max(w,h,1));
+    if(k>=1&&file.size<=1500000&&!/gif/i.test(file.type)){if(bmp.close)bmp.close();return file}
+    const cw=Math.max(1,Math.round(w*k)),ch=Math.max(1,Math.round(h*k)),cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+    const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cw,ch);g.drawImage(bmp,0,0,cw,ch);if(bmp.close)bmp.close();
+    const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.88));
+    if(!blob||(k>=1&&blob.size>=file.size&&!/gif/i.test(file.type)))return file;
+    return new File([blob],(file.name||'image').replace(/\.[A-Za-z0-9]{1,5}$/,'')+'.jpg',{type:'image/jpeg'});
+  }catch(e){return file}
+}
 async function pjAdd(files){
   const list=[...files],msg=document.getElementById('attachMsg');if(!list.length)return;msg.textContent='';
   for(const file of list){
@@ -1399,7 +1418,8 @@ async function pjAdd(files){
     if(file.size>40*1024*1024){msg.textContent='⚠ « '+file.name+' » fait plus de 40 Mo : je ne le lis pas.';continue}
     pjBusy++;pjBar();
     try{
-      const r=await fetch('/api/mod/documents/upload?name='+encodeURIComponent(file.name||'fichier')+'&cid='+(currentConversationId||0),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+      const up=await pjPrepare(file);
+      const r=await fetch('/api/mod/documents/upload?name='+encodeURIComponent(up.name||file.name||'fichier')+'&cid='+(currentConversationId||0),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:up});
       let d={};try{d=await r.json()}catch(e){}
       if(r.status===404&&!d.attachment)throw new Error('le module Documents n’est pas actif : je ne peux pas lire de fichier.');
       if(!r.ok)throw new Error(d.error||('échec ('+r.status+')'));
@@ -1909,6 +1929,34 @@ def normalize_app_name(value):
     value = unicodedata.normalize("NFKD", str(value).casefold())
     value = "".join(c for c in value if not unicodedata.combining(c))
     return re.sub(r"\s+", " ", value.replace("-", " ").replace("_", " ")).strip()
+
+
+# V8.78 — LE SON D'UN NOM. La dictée écrit « Qubitorent », « cubit torrent », « QB torrent » pour qBittorrent, et d'une fois sur l'autre autrement : on compare donc des
+# SONS (lettres ramenées à leur prononciation française, doubles lettres et espaces ignorés), pas des orthographes. Un son proche n'est jamais une preuve d'identité :
+# partout où on s'en sert, Jarvis demande « C'est bien … ? » avant d'agir.
+_PHON_REPL = (("eau", "o"), ("ph", "f"), ("ck", "k"), ("qu", "k"), ("ch", "x"), ("ou", "u"), ("oi", "oa"), ("au", "o"), ("ai", "e"), ("ei", "e"), ("th", "t"), ("gh", "g"))
+_PHON_MIN, _PHON_SURE = 0.72, 0.85              # en dessous : aucune idée ; entre les deux : « ça y ressemble, c'est bien ça ? » ; au-dessus : « ça y ressemble beaucoup »
+
+
+def _phon_key(text):
+    s = unicodedata.normalize("NFKD", str(text or "").casefold())
+    s = re.sub(r"[^a-z0-9]+", "", "".join(c for c in s if not unicodedata.combining(c)))
+    for a, b in _PHON_REPL:
+        s = s.replace(a, b)
+    s = s.replace("q", "k")
+    s = re.sub(r"c(?=[eiy])", "s", s).replace("c", "k").replace("z", "s").replace("w", "v").replace("h", "")
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
+def _phon_score(heard, name):
+    """0 à 1 : à quel point deux noms SE DISENT pareil. Le squelette (sans voyelles) rattrape « cubit » / « qbit » ; il ne compte que pour 4 consonnes ou plus."""
+    ka, kb = _phon_key(heard), _phon_key(name)
+    if len(ka) < 4 or len(kb) < 3:
+        return 0.0
+    full = difflib.SequenceMatcher(None, ka, kb).ratio()
+    sa, sb = re.sub(r"[aeiouy]", "", ka), re.sub(r"[aeiouy]", "", kb)
+    skeleton = difflib.SequenceMatcher(None, sa, sb).ratio() - 0.04 if min(len(sa), len(sb)) >= 4 else 0.0
+    return max(full, skeleton)
 
 
 def safe_app_label(name):
@@ -2703,6 +2751,10 @@ def _identity_candidates(spoken, registry=None):
         score = difflib.SequenceMatcher(None, key.replace(' ', ''), normalized.replace(' ', '')).ratio()
         if normalized == key:
             score = 1.0
+        else:
+            sound = _phon_score(key, normalized)                  # V8.78 : « qubitorent » se dit comme « qBittorrent » (candidat, jamais « exact » : on demande confirmation)
+            if sound >= _PHON_SURE:
+                score = max(score, min(sound, 0.97))
         if score >= 0.70:
             ranked.append((score, label))
     ranked.sort(key=lambda x: (-x[0], x[1].casefold()))
@@ -6031,7 +6083,7 @@ def _pj_expand(messages):
             names = ", ".join("« " + (mo.group(2) or "fichier") + " »" for mo in _PJ_MARK.finditer(content))
             m["content"] = (base + "\n\n(Fichiers joints plus anciens, non relus pour garder de la place : " + names + ". Si la réponse en dépend, dis-le : l'utilisateur peut les rejoindre.)").strip()
             continue
-        block = _doc_call("prompt_block", ids, question, int(min(room, total * (0.8 if newest else 0.4))))
+        block = _doc_call("prompt_block", ids, question, int(min(room, total * (0.8 if newest else 0.4))), None, not newest)   # V8.77 : reuse = image d'un ancien message : dernière description gardée
         if not block:
             block = "(Fichiers joints : le module Documents n'a pas répondu, je n'ai PAS pu les lire. Dis-le franchement à l'utilisateur et n'invente rien sur leur contenu.)"
         used += len(block)
@@ -9039,6 +9091,99 @@ def _v873_is_jarvis(w):
     return bool(re.search(r"\bjarvis\b", w["nt"])) or _v873_is_shell(w)
 
 
+# =====================================================================================================
+# V8.78 — « QUBITORENT » = qBittorrent. Aucune fenêtre ne porte ce nom : au lieu de « 0 fenêtre correspondante », Jarvis cherche ce qui SE DIT pareil parmi les fenêtres
+# ouvertes et demande « C'est bien celle-là ? ». Sur « oui » : le geste est fait (vérifié comme d'habitude) ET le nom est retenu (jarvis_alias_applications_confirmes.json,
+# relu après écriture) : la fois suivante, plus de question. Rien n'est jamais fait sur un simple air de ressemblance.
+# =====================================================================================================
+_V873_NEAR = {}            # conversation -> {"op", "cands", "spoken", "created"}
+_V873_VERSION_TAIL = re.compile(r"\s+v?\d+(?:[.,]\d+)+\b.*$", re.I)
+_V873_NOT_OBJECT = {"oui", "non", "ok", "okay", "merci", "d accord", "stp", "svp", "s il te plait", "s il vous plait", "voila", "et voila", "bonjour", "salut"}
+
+
+def _v873_short_name(w):
+    """Le nom court d'une fenêtre pour l'alias : son titre sans numéro de version s'il est court, sinon le nom du programme."""
+    title = _V873_VERSION_TAIL.sub("", w.get("title") or "").strip()
+    if title and len(title) <= 40 and len(title.split()) <= 4:
+        return title
+    return (w.get("stem") or title)[:40]
+
+
+def _v873_window_names(w):
+    title = w.get("title") or ""
+    names = [_V873_VERSION_TAIL.sub("", title), title] + re.findall(r"[^\W_]{4,}", title)
+    if w.get("stem"):
+        names.append(w["stem"])
+    return [n for n in names if n]
+
+
+def _v873_near_windows(name, wins):
+    """[(score, fenêtre)] des fenêtres dont un nom SE DIT comme `name` (hors Jarvis et le bureau Windows), la plus proche d'abord."""
+    out = []
+    for w in wins:
+        if _v873_is_jarvis(w) or _v873_is_shell(w):
+            continue
+        best = max((_phon_score(name, n) for n in _v873_window_names(w)), default=0.0)
+        if best >= _PHON_MIN:
+            out.append((best, w))
+    out.sort(key=lambda x: (-x[0], x[1]["title"].casefold()))
+    return out
+
+
+def _v873_near_offer(cid, op, name, wins):
+    """Texte de proposition (et attente du « oui » / du numéro), ou None si rien ne ressemble."""
+    if cid is None or not name:
+        return None
+    near = _v873_near_windows(name, wins)
+    if not near:
+        return None
+    top = near[0][0]
+    cands = [w for s, w in near if s >= top - 0.10][:5]
+    _V873_NEAR[cid] = {"op": op, "cands": cands, "spoken": name, "created": time.monotonic()}
+    label = _v873_label(op)
+    if len(cands) == 1:
+        w = cands[0]
+        return ("Je ne trouve aucune fenêtre appelée « " + name + " », mais « " + w["title"] + " » s'y ressemble à l'oreille. C'est bien celle-là ? "
+                "Réponds « oui » pour " + label + " et retenir que « " + name + " » veut dire « " + _v873_short_name(w) + " », ou « non ». Aucune action exécutée pour l'instant.")
+    lines = [str(i) + ". " + w["title"] for i, w in enumerate(cands, 1)]
+    return ("Aucune fenêtre ne s'appelle « " + name + " ». À l'oreille, ça ressemble à :\n" + "\n".join(lines) +
+            "\nDis le numéro pour " + label + " (et retenir ce nom), ou « non ». Aucune action exécutée pour l'instant.")
+
+
+def _v873_alias_alts(query):
+    """Les noms retenus après un « oui » (« cubit torrent » -> « qBittorrent »), sous la forme que `_v873_match` compare."""
+    key = normalize_app_name(query).strip(" .!?")
+    target = _load_confirmed_aliases().get(key)
+    if not isinstance(target, str) or not target.strip():
+        return []
+    return [re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", normalize_app_name(target))).strip()]
+
+
+def _v873_remember(spoken, w):
+    """Retient « spoken » = nom de cette fenêtre. Renvoie le nom retenu, relu dans le fichier, ou '' si rien n'a pu être gardé."""
+    short = _v873_short_name(w)
+    try:
+        _save_confirmed_alias(spoken, short)
+        kept = _load_confirmed_aliases().get(normalize_app_name(spoken).strip(" .!?"))
+    except Exception as exc:
+        log_intent_diagnostic(spoken, "v878_alias_erreur", type(exc).__name__)
+        return ""
+    return short if kept == short else ""
+
+
+def _v873_dictation_object(clauses, part):
+    """« Mets-le au premier plan. Qubitorent. » : la dictée coupe la phrase en deux ; un petit fragment qui suit un geste SANS nom en est l'objet."""
+    if not clauses or clauses[-1][1] or clauses[-1][0] == "open":
+        return None
+    frag = _v810_fold(part).strip(" .!?,;:")
+    if not frag or len(frag.split()) > 5 or frag in _V873_NOT_OBJECT:
+        return None
+    name = _v873_object_of(frag)
+    if not name or len(name.split()) > 3:
+        return None
+    return (clauses[-1][0], name, frag)
+
+
 def _v873_match(query, wins):
     """(fenêtres qui correspondent, niveau) : titre exact (1), phrase dans le titre (2), tous les mots dans le titre (3), nom du programme (4), alias (5), approximatif (6)."""
     qs = normalize_app_name(query)
@@ -9055,6 +9200,7 @@ def _v873_match(query, wins):
     if strict:
         return [], 0
     alts = [qs] + [a for a in _V873_ALIASES.get(qs, []) if a != qs]
+    alts += [a for a in _v873_alias_alts(query) if a and a not in alts]          # V8.78 : noms retenus après un « oui »
     qtok = qs.split()
     exact = [w for w in wins if w["nt"] == qs]
     if exact:
@@ -9132,11 +9278,16 @@ def _v873_clause(text):
         verb = f.split()[0]
         if op == "restore" and tail and verb in ("remets", "remettre"):
             op = "front"
+        if op == "front":                                     # V8.78 : « mets au premier plan qBittorrent » (le complément vient après l'expression)
+            lead = re.match(r"^(?:(?:la|le|les|l)\s+)?(?:au premier plan|devant|a l avant)\s+(.+)$", rest)
+            if lead:
+                rest = lead.group(1)
+                tail = True
         if op == "front" and not tail and verb not in ("active", "activer", "bascule", "basculer", "selectionne", "selectionner") \
                 and not re.match(r"^(?:passe|passes|passer)\s+(?:a|sur|vers)\b", f):
             return None
         probe = re.sub(r"\bexplorateur de fichiers\b", "explorateur", rest)
-        if _V873_NOT_WINDOW_OPEN.search(probe) or _V873_NUMBERED.search(probe):
+        if _V873_NOT_WINDOW_OPEN.search(probe) or _V873_NUMBERED.search(re.sub(r"\bv?\d+(?:\.\d+)+\b", " ", probe)):   # V8.78 : « v5.1.0 » est un numéro de version, pas « la 1re fenêtre »
             return None                                       # (dossiers, documents, fichiers : des fenêtres comme les autres — « ferme le dossier Documents », « ferme facture.pdf »)
         name = _v873_object_of(rest)
         if op == "open" and not name:
@@ -9268,6 +9419,43 @@ def _v873_followups(cid, message):
             ok, text = _v873_do(cid, "close", w)
             return text
         return None
+    near = _V873_NEAR.get(cid)
+    if near:
+        if time.monotonic() - near["created"] > 180:
+            _V873_NEAR.pop(cid, None)
+            return None
+        cands = near["cands"]
+        if answer in _V837_NO:
+            _V873_NEAR.pop(cid, None)
+            return "D'accord : rien n'a été fait et je ne retiens rien."
+        chosen = None
+        number = _V815_PICK_NUMBER.fullmatch(answer)
+        if len(cands) == 1 and answer in _V837_YES:
+            chosen = cands[0]
+        elif len(cands) > 1 and answer in _V837_YES:
+            return "Dis le numéro de la fenêtre (de 1 à " + str(len(cands)) + "), ou « non »."
+        elif number:
+            token = number.group(1)
+            index = int(token) if token.isdigit() else _V815_WORD_NUMBERS[token]
+            if index < 1 or index > len(cands):
+                return "Numéro invalide dans la liste proposée. Aucune action exécutée."
+            chosen = cands[index - 1]
+        if chosen is None:
+            _V873_NEAR.pop(cid, None)                           # autre chose que oui / non / numéro : nouvelle demande, l'ancienne proposition tombe
+            return None
+        _V873_NEAR.pop(cid, None)
+        if (chosen["hwnd"], chosen["title"]) not in _v81_windows():
+            return "La fenêtre a disparu ou son titre a changé : redemande. Aucune action exécutée."
+        if near["op"] == "close":
+            gate = _v873_close_gate(cid, chosen, "")
+            if gate is not None:
+                return gate
+        ok, text = _v873_do(cid, near["op"], chosen)
+        if not ok:
+            return text
+        _v873_note(cid, near["spoken"], chosen["hwnd"], chosen["title"])
+        kept = _v873_remember(near["spoken"], chosen)
+        return text + ("\nJe retiens que « " + near["spoken"] + " » veut dire « " + kept + " » : la prochaine fois je ne redemanderai pas." if kept else "")
     pick = _V873_PICK.get(cid)
     if pick:
         if time.monotonic() - pick["created"] > 120:
@@ -9292,6 +9480,9 @@ def _v873_followups(cid, message):
         ok, text = _v873_do(cid, pick["op"], chosen)
         if ok:
             _v873_note(cid, chosen["title"], chosen["hwnd"], chosen["title"])
+            kept = _v873_remember(pick["spoken"], chosen) if pick.get("spoken") else ""
+            if kept:
+                text += "\nJe retiens que « " + pick["spoken"] + " » veut dire « " + kept + " » : la prochaine fois je ne redemanderai pas."
         return text
     return None
 
@@ -9385,6 +9576,12 @@ def _v873_run(cid, clauses, message):
         if status == "none":
             shown = [w["title"] for w in wins if not _v873_is_jarvis(w)][:8]
             only_jarvis = bool(name) and bool(_v873_match(name, wins)[0]) and not _v873_has_non_jarvis(name, wins)
+            offer = None if only_jarvis else _v873_near_offer(cid, op, name, wins)               # V8.78 : « qubitorent » se dit comme « qBittorrent »
+            if offer is not None:
+                lines.append("✘ " + tag + offer)
+                if rest:
+                    lines.append("Les étapes suivantes ne sont pas faites : " + " ; ".join(desc[index + 1:]) + ".")
+                return "\n".join(lines)
             if only_jarvis:
                 lines.append("✘ " + tag + "la seule fenêtre qui correspond à « " + name + " » est celle de Jarvis : je ne la déplace ni ne la ferme jamais.")
             else:
@@ -9394,7 +9591,7 @@ def _v873_run(cid, clauses, message):
                 lines.append("Je m'arrête ici : non faits : " + " ; ".join(desc[index + 1:]) + ".")
             return "\n".join(lines)
         if status == "many":
-            _V873_PICK[cid] = {"op": op, "cands": found, "created": time.monotonic()}
+            _V873_PICK[cid] = {"op": op, "cands": found, "created": time.monotonic(), "spoken": (name if info == "6" else "")}
             lines.append(_v873_pick_text("Plusieurs fenêtres correspondent à « " + (name or info) + " » (" + _v873_label(op) + ").", found))
             if rest:
                 lines.append("Les étapes suivantes ne sont pas faites : " + " ; ".join(desc[index + 1:]) + ".")
@@ -9565,6 +9762,7 @@ def _v873_chat(cid, message):
     raw = str(message or "")
     if len(raw) > 300:
         return None
+    raw = re.sub(r"^\s*[^\W\d_]{1,2}\s*[\r\n]+(?=\S)", "", raw)          # V8.78 : une lettre égarée devant l'ordre (« K⏎ Mets au premier plan… ») n'empêche pas de le comprendre
     numbered = _v873_numbered_close(cid, raw)
     if numbered is not None:
         return numbered
@@ -9582,7 +9780,11 @@ def _v873_chat(cid, message):
     for part in parts:
         c = _v873_clause(part)
         if c is None:
-            return None
+            c = _v873_dictation_object(clauses, part)            # V8.78 : « Mets-le au premier plan. Qubitorent. » (la dictée coupe la phrase)
+            if c is None:
+                return None
+            clauses[-1] = c
+            continue
         clauses.append(c)
     ops = [c[0] for c in clauses]
     if len(clauses) == 1 and not clauses[0][2].strip():
@@ -9636,6 +9838,9 @@ def _v873_chat(cid, message):
             else:
                 return "Le dossier « " + canon_name + " » n'est pas ouvert (aucune fenêtre de l'Explorateur à ce nom) : il n'y a rien à " + ("réduire" if op == "minimize" else "fermer") + ". Aucune action exécutée."
         elif name and status == "none" and not _v873_has_non_jarvis(name, wins) and not _v873_match(name, wins)[0]:
+            offer = _v873_near_offer(cid, op, name, wins)       # V8.78 : rien ne porte ce nom, mais quelque chose SE DIT pareil : « C'est bien … ? » (rien n'est fait avant le « oui »)
+            if offer is not None:
+                return offer
             return None                                       # nom introuvable : l'ancien circuit propose la liste numérotée (« dis le numéro ») ET laisse passer ce qui n'est pas une fenêtre (« maximise mes chances »)
         if not name and status == "noref":
             return ("Je ne sais pas de quelle fenêtre tu parles : dis son nom, par exemple « mets Acrobat au premier plan » "
@@ -13206,6 +13411,7 @@ def _module_ctx_for(module_id):
         web_enabled=lambda: bool(getattr(_V8410_CTX, "web", False)),       # V8.57 : bouton Internet allumé pour le message en cours
         open_place=lambda label: _v873_open_place(label),                  # V8.73 : un dossier personnel (« documents », « images »…) s'ouvre directement, à son vrai emplacement
         open_folder=lambda path: _folder_open(path), file_log=lambda event, path, detail="": _file_log(event, path, detail),      # V8.71 : ouvrir un dossier (fenêtre vérifiée) et journaliser (module « carte »)
+        ollama_url=lambda: OLLAMA_URL,                                      # V8.77 : adresse d'Ollama (le module Documents y envoie les images au modèle de vision)
         queue_pending=lambda: queue_has_pending(module_id))                # V8.72 : une tâche de CE module attend-elle dans la liste d'attente (pas encore lancée) ?
 
 

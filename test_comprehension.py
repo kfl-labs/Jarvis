@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.76.0")
+        self.assertEqual(J.VERSION, "8.78.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.76.0")
+        self.assertEqual(J.VERSION, "8.78.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.76.0")
+        self.assertEqual(J.VERSION, "8.78.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.76.0")
+        self.assertEqual(J.VERSION, "8.78.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.76.0")
+        self.assertEqual(J.VERSION, "8.78.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.76.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.78.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -23256,7 +23256,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.76.0")
+        self.assertEqual(J.VERSION, "8.78.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -23440,7 +23440,7 @@ class V08760DocumentsLecture(unittest.TestCase):
     def setUp(self):
         import tempfile
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="v8760_")); self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.D = _load_mod("documents", "v8760"); self.D.PJ_DIR = self.tmp / "pj"
+        self.D = _load_mod("documents", "v8760"); self.D.PJ_DIR = self.tmp / "pj"; self.D.DEFAULT_OLLAMA = "http://127.0.0.1:9"        # V8.77 : ces tests ne parlent jamais au vrai Ollama de la machine
 
     def read(self, name, data):
         return self.D.extract(name, data)
@@ -23740,3 +23740,607 @@ class V08760GlisserDeposer(unittest.TestCase):
         page.set_input_files("#attachInput", {"name": "a.txt", "mimeType": "text/plain", "buffer": b"x"})
         page.wait_for_function("()=>document.getElementById('attachMsg').textContent.includes('pas actif')", timeout=5000)
         self.assertTrue(page.is_hidden("#attachBar"))
+
+
+# =============================================================================================================================
+# V8.77.0 — les images : lues par un modèle de vision LOCAL (Ollama), téléchargé par Jarvis seulement après un « OK ».
+# Tout est testé contre un VRAI petit serveur HTTP qui imite Ollama (/api/tags, /api/chat, /api/pull en flux) : ce que Jarvis envoie, comment il suit le téléchargement,
+# comment il refuse d'inventer quand il ne voit pas. Le vrai modèle, lui, ne peut être essayé que sur l'ordinateur de l'utilisateur.
+# =============================================================================================================================
+def _v8770_png(w, h, rgb=(200, 60, 60)):
+    import struct, zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    row = b"\x00" + bytes(rgb) * w
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(row * h, 6)) + chunk(b"IEND", b"")
+
+
+def _v8770_jpeg_size(data):
+    """(largeur, hauteur) d'un JPEG, lue dans son en-tête (sans bibliothèque d'images)."""
+    if data[:3] != b"\xff\xd8\xff":
+        return None
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return None
+
+
+class _V8770FakeOllama:
+    """Faux Ollama : vrai serveur HTTP local. /api/tags (modèles installés), /api/chat (image → description ; sinon réponse du modèle principal), /api/pull (flux de progression)."""
+
+    def __init__(self, models=None):
+        import http.server
+        self.models = list(["qwen3-vl:4b"] if models is None else models)
+        self.chat_calls, self.pull_calls = [], []
+        self.vision_answer = "Une photo : un chat roux endormi sur un canapé bleu. Texte lisible : « Bonne nuit »."
+        self.main_answer = "Réponse du modèle principal."
+        self.chat_status = 200
+        self.pull_mode = "ok"                 # ok | notlisted | error | old | slow
+        self.pull_gate = threading.Event()
+        owner = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, code, obj):
+                raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+                self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+
+            def do_GET(self):
+                if self.path.split("?")[0] == "/api/tags":
+                    return self.reply(200, {"models": [{"name": m, "model": m} for m in owner.models]})
+                self.reply(404, {"error": "inconnu"})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                path = self.path.split("?")[0]
+                if path == "/api/chat":
+                    owner.chat_calls.append(body)
+                    if owner.chat_status != 200:
+                        return self.reply(owner.chat_status, {"error": "modèle indisponible (test)"})
+                    vision = any(m.get("images") for m in body.get("messages", []))
+                    return self.reply(200, {"message": {"role": "assistant", "content": owner.vision_answer if vision else owner.main_answer}, "eval_count": 3})
+                if path == "/api/pull":
+                    return self.pull(body)
+                self.reply(404, {"error": "inconnu"})
+
+            def pull(self, body):
+                owner.pull_calls.append(body)
+                self.send_response(200); self.send_header("Content-Type", "application/x-ndjson"); self.end_headers()
+
+                def line(obj):
+                    self.wfile.write((json.dumps(obj) + "\n").encode("utf-8")); self.wfile.flush()
+                try:
+                    mode = owner.pull_mode
+                    if mode == "error":
+                        return line({"error": "pull model manifest: file does not exist"})
+                    if mode == "old":
+                        return line({"error": "pull model manifest: 412: this model requires a newer version of Ollama"})
+                    line({"status": "pulling manifest"})
+                    if mode == "slow":
+                        line({"status": "pulling 1234", "total": 1000, "completed": 300}); owner.pull_gate.wait(20)
+                        return
+                    for done in (0, 250, 600, 1000):
+                        line({"status": "pulling 1234", "total": 1000, "completed": done}); time.sleep(0.12)
+                    if mode == "ok":
+                        owner.models.append(body.get("model"))
+                    line({"status": "success"})
+                except (BrokenPipeError, ConnectionError, OSError):
+                    pass
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.srv.daemon_threads = True
+        self.url = "http://127.0.0.1:%d" % self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.pull_gate.set(); self.srv.shutdown(); self.srv.server_close()
+
+    def vision_calls(self):
+        return [c for c in self.chat_calls if any(m.get("images") for m in c.get("messages", []))]
+
+    def main_calls(self):
+        return [c for c in self.chat_calls if not any(m.get("images") for m in c.get("messages", []))]
+
+
+class V08770VisionModule(unittest.TestCase):
+    """V8.77.0 / module Documents 0.2.0 — regarder une image avec le modèle de vision local, ou dire franchement qu'on ne peut pas."""
+
+    def setUp(self):
+        import tempfile, types
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="v8770_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.fake = _V8770FakeOllama(["qwen3-vl:4b"]); self.addCleanup(self.fake.close)
+        self.D = _load_mod("documents", "v8770"); self.D.PJ_DIR = self.tmp / "pj"
+        self.ctx = types.SimpleNamespace(ollama_url=lambda: self.fake.url); self.D._CTX[0] = self.ctx
+        self.png = _v8770_png(40, 30)
+
+    def image(self, name="chat.png"):
+        return self.D.save_attachment(name, self.png, 1)["id"]
+
+    def call(self, method, sub, payload=None):
+        return self.D.handle(method, sub, {}, json.dumps(payload).encode("utf-8") if payload is not None else b"", self.ctx)
+
+    def wait_pull(self, limit=10):
+        seen, end = [], time.time() + limit
+        while time.time() < end:
+            st = self.D.queue_poll(self.ctx); seen.append(st["message"])
+            if st["etat"] != "en_cours":
+                return st, seen
+            time.sleep(0.03)
+        self.fail("le téléchargement ne s'est pas terminé : " + repr(seen[-3:]))
+
+    def test_01_etat_du_modele_installe_absent_ou_ollama_eteint(self):
+        ok, msg = self.D.vision_status(); self.assertIs(ok, True); self.assertIn("installé", msg)
+        self.fake.models[:] = ["qwen3-vl:4b-instruct-q4"]
+        ok, msg = self.D.vision_status(); self.assertIs(ok, False, "un autre modèle de la même famille n'est pas le modèle choisi"); self.assertIn("installe le modèle de vision", msg)
+        self.D.set_vision_model("qwen3-vl"); self.fake.models[:] = ["qwen3-vl:latest"]
+        self.assertIs(self.D.vision_status()[0], True, "« :latest » est le modèle sans étiquette")
+        self.D._CTX[0] = type(self.ctx)(ollama_url=lambda: "http://127.0.0.1:9")
+        ok, msg = self.D.vision_status(); self.assertIsNone(ok); self.assertIn("Ollama ne répond pas", msg)
+
+    def test_02_l_image_part_au_modele_et_la_description_est_gardee(self):
+        att = self.image()
+        text, why = self.D.describe_image(att, "Que vois-tu ?")
+        self.assertEqual((text, why), (self.fake.vision_answer, ""))
+        call = self.fake.vision_calls()[0]
+        self.assertEqual(call["model"], "qwen3-vl:4b"); self.assertIs(call["stream"], False); self.assertIs(call["think"], False)
+        import base64
+        self.assertEqual(base64.b64decode(call["messages"][0]["images"][0]), self.png)
+        self.assertIn("N'invente rien", call["messages"][0]["content"]); self.assertNotIn("question de l'utilisateur", call["messages"][0]["content"], "« Que vois-tu ? » est la demande générale")
+        self.assertEqual(self.D.describe_image(att, "QUE VOIS-TU ?"), (self.fake.vision_answer, ""), "même question (casse, accents) : réponse gardée")
+        self.assertEqual(len(self.fake.vision_calls()), 1)
+        self.fake.vision_answer = "Le canapé est bleu."
+        text, _w = self.D.describe_image(att, "Quelle est la couleur du canapé ?"); self.assertEqual(text, "Le canapé est bleu."); self.assertEqual(len(self.fake.vision_calls()), 2)
+        self.assertIn("Quelle est la couleur du canapé ?", self.fake.vision_calls()[1]["messages"][0]["content"])
+        n = len(self.fake.vision_calls()); self.fake.vision_answer = "AUTRE"
+        self.assertEqual(self.D.describe_image(att, "Autre question jamais posée ?", reuse=True), ("Le canapé est bleu.", ""), "reuse : on reprend la dernière description")
+        self.assertEqual(len(self.fake.vision_calls()), n)
+        self.assertEqual(self.D.load_attachment(att)["vision"]["model"], "qwen3-vl:4b")
+
+    def test_03_les_echecs_sont_dits_et_jamais_gardes(self):
+        att = self.image()
+        self.fake.models[:] = []
+        text, why = self.D.describe_image(att, "Que vois-tu ?"); self.assertIsNone(text); self.assertIn("installe le modèle de vision", why); self.assertEqual(self.fake.chat_calls, [])
+        self.fake.models[:] = ["qwen3-vl:4b"]; self.fake.vision_answer = "  "
+        text, why = self.D.describe_image(att, "Que vois-tu ?"); self.assertIsNone(text); self.assertIn("vide", why)
+        self.fake.vision_answer = "Une image."; self.fake.chat_status = 500
+        text, why = self.D.describe_image(att, "Que vois-tu ?"); self.assertIsNone(text); self.assertIn("erreur (500)", why); self.assertIn("modèle indisponible", why)
+        self.fake.chat_status = 200
+        self.assertEqual(self.D.describe_image(att, "Que vois-tu ?"), ("Une image.", ""), "un échec n'est jamais gardé comme une description")
+        self.D._CTX[0] = type(self.ctx)(ollama_url=lambda: "http://127.0.0.1:9")
+        text, why = self.D.describe_image(self.image("autre.png"), "Que vois-tu ?"); self.assertIsNone(text); self.assertIn("Ollama ne répond pas", why)
+        self.assertEqual(self.D.describe_image("0123456789ab", ""), (None, "l'image n'est plus gardée."))
+
+    def test_04_le_texte_donne_au_modele_porte_la_description_ou_l_aveu(self):
+        att = self.image("chat.png")
+        block = self.D.prompt_block([att], "Que vois-tu ?")
+        self.assertIn(self.fake.vision_answer, block); self.assertIn("peut contenir des erreurs", block); self.assertIn("chat.png", block); self.assertNotIn("PAS pu", block)
+        self.fake.models[:] = []; att2 = self.image("autre.png")
+        block = self.D.prompt_block([att2], "Que vois-tu ?")
+        self.assertIn("PAS pu regarder cette image : ", block); self.assertIn("installe le modèle de vision", block); self.assertIn("n'invente rien", block); self.assertNotIn("chat roux", block)
+
+    def test_05_la_fiche_dit_tout_de_suite_si_l_image_pourra_etre_vue(self):
+        self.assertEqual(self.D.save_attachment("a.png", self.png, 1)["note"], "")
+        self.fake.models[:] = []
+        note = self.D.save_attachment("b.png", self.png, 1)["note"]; self.assertIn("je ne peux pas la regarder", note); self.assertIn("installe le modèle de vision", note)
+        self.D._CTX[0] = type(self.ctx)(ollama_url=lambda: "http://127.0.0.1:9")
+        self.assertIn("Ollama ne répond pas", self.D.save_attachment("c.png", self.png, 1)["note"])
+        with self.assertRaises(self.D.DocError) as cm:
+            self.D.save_attachment("enorme.png", b"\x89PNG" + b"0" * (13 * 1024 * 1024), 1)
+        self.assertIn("13 Mo", str(cm.exception))
+
+    def test_06_commandes_du_chat(self):
+        c = lambda text: self.D.chat(self.ctx, 1, text)
+        self.fake.models[:] = []
+        for phrase in ("installe le modèle de vision", "Installe-moi le modèle de vision", "peux-tu installer le modèle de vision ?", "télécharge un modèle de vision", "j'aimerais que tu installes le modèle de vision",
+                       "active la lecture des images", "Jarvis, installe la vision", "mets le modèle de vision"):
+            r = c(phrase); self.assertIsNotNone(r, phrase); self.assertEqual(r["tache"]["params"], {"model": "qwen3-vl:4b"}, phrase)
+            self.assertIn("3,3 Go", r["reply"]); self.assertIn("0.12.7", r["reply"]); self.assertIn("rien n'est envoyé ailleurs", r["reply"])
+        self.assertEqual(self.fake.pull_calls, [], "demander n'installe rien : il faut le OK")
+        for phrase in ("installe le logiciel", "télécharge les images du site", "lis ce document", "active le micro", "mets la musique", "ajoute une image à mon dossier", "installe la vision de Jarvis", "peux-tu lire ce document", "regarde mes images"):
+            self.assertIsNone(c(phrase), phrase)
+        for phrase in ("peux-tu lire les images ?", "tu sais lire les images", "est-ce que tu peux voir les images", "le modèle de vision est-il installé ?", "quel modèle de vision utilises-tu ?", "la vision est-elle installée", "tu arrives à lire les images ?"):
+            r = c(phrase); self.assertIsNotNone(r, phrase); self.assertNotIn("tache", r); self.assertIn("Non, pas encore", r["reply"], phrase)
+        self.fake.models[:] = ["qwen3-vl:4b"]
+        r = c("peux-tu lire les images ?"); self.assertIn("Oui", r["reply"]); self.assertIn("peut contenir des erreurs", r["reply"])
+        r = c("installe le modèle de vision"); self.assertIn("déjà installé", r["reply"]); self.assertNotIn("tache", r)
+        self.D._CTX[0] = type(self.ctx)(ollama_url=lambda: "http://127.0.0.1:9")
+        r = self.D.chat(self.D._CTX[0], 1, "installe le modèle de vision"); self.assertNotIn("tache", r); self.assertIn("Ollama ne répond pas", r["reply"])
+        r = self.D.chat(self.D._CTX[0], 1, "tu sais lire les images ?"); self.assertIn("Je ne peux pas le vérifier", r["reply"]); self.assertNotIn("Oui", r["reply"])
+
+    def test_07_choisir_un_autre_modele_est_garde_et_relu(self):
+        self.fake.models[:] = []
+        r = self.D.chat(self.ctx, 1, "utilise le modèle de vision qwen3-vl:8b"); self.assertIn("qwen3-vl:8b", r["reply"]); self.assertIn("pas encore installé", r["reply"])
+        self.assertEqual(self.D.vision_model(), "qwen3-vl:8b"); self.assertEqual(json.loads((self.tmp / "reglages.json").read_text(encoding="utf-8"))["vision_model"], "qwen3-vl:8b")
+        self.assertIn("6,1 Go", self.D.chat(self.ctx, 1, "installe le modèle de vision")["reply"])
+        self.fake.models.append("qwen3-vl:8b"); self.assertIn("Il est déjà installé", self.D.chat(self.ctx, 1, "passe sur le modèle de vision qwen3-vl:8b")["reply"])
+        for bad in ("../x", "a b", "", "x" * 80, "-vl"):
+            with self.assertRaises(self.D.DocError, msg=bad):
+                self.D.set_vision_model(bad)
+        self.assertEqual(self.D.vision_model(), "qwen3-vl:8b")
+        (self.tmp / "reglages.json").write_text("{pas du json", encoding="utf-8"); self.assertEqual(self.D.vision_model(), "qwen3-vl:4b", "un réglage abîmé : retour au modèle par défaut")
+
+    def test_08_telechargement_suivi_puis_relu_dans_la_liste_d_ollama(self):
+        self.fake.models[:] = []
+        self.assertEqual(self.D.queue_check({"model": "qwen3-vl:4b"}), (True, "")); self.assertFalse(self.D.queue_check({"model": "../x"})[0])
+        etat, _m = self.D.queue_run(self.ctx, {"model": "qwen3-vl:4b"}); self.assertEqual(etat, "ok"); self.assertTrue(self.D.busy())
+        st, seen = self.wait_pull()
+        self.assertEqual(st["etat"], "termine"); self.assertIn("relu dans la liste d'Ollama", st["message"])
+        self.assertTrue(any("%" in m for m in seen), "la progression a été visible : " + repr(seen[:6])); self.assertTrue(any("25 %" in m or "60 %" in m for m in seen))
+        self.assertEqual(self.fake.pull_calls, [{"model": "qwen3-vl:4b", "stream": True}]); self.assertIs(self.D.vision_status()[0], True); self.assertFalse(self.D.busy())
+
+    def test_09_un_telechargement_rate_n_est_jamais_annonce_reussi(self):
+        self.fake.models[:] = []
+        cases = (("notlisted", "n'apparaît pas dans la liste d'Ollama"), ("error", "n'existe pas dans la bibliothèque d'Ollama"), ("old", "0.12.7"))
+        for mode, expected in cases:
+            self.fake.pull_mode = mode
+            self.assertEqual(self.D.queue_run(self.ctx, {"model": "qwen3-vl:4b"})[0], "ok", mode)
+            st, _s = self.wait_pull(); self.assertEqual(st["etat"], "echec", mode); self.assertIn(expected, st["message"], mode)
+        self.fake.pull_mode = "ok"; self.D._CTX[0] = type(self.ctx)(ollama_url=lambda: "http://127.0.0.1:9")
+        self.D.queue_run(self.D._CTX[0], {"model": "qwen3-vl:4b"}); st, _s = self.wait_pull(); self.assertEqual(st["etat"], "echec"); self.assertIn("Ollama ne répond pas", st["message"])
+        self.assertEqual(self.fake.models, [])
+
+    def test_10_annulation_immediate_et_un_seul_telechargement_a_la_fois(self):
+        self.fake.models[:] = []; self.fake.pull_mode = "slow"
+        self.assertEqual(self.D.queue_run(self.ctx, {"model": "qwen3-vl:4b"})[0], "ok")
+        end = time.time() + 8
+        while time.time() < end and "30 %" not in self.D.queue_poll(self.ctx)["message"]:
+            time.sleep(0.03)
+        self.assertIn("30 %", self.D.queue_poll(self.ctx)["message"])
+        self.assertEqual(self.D.queue_run(self.ctx, {"model": "qwen3-vl:4b"})[0], "occupe")
+        started = time.time(); self.assertTrue(self.D.queue_cancel(self.ctx)); st, _s = self.wait_pull(5)
+        self.assertEqual(st["etat"], "annule"); self.assertLess(time.time() - started, 4, "l'annulation ne doit pas attendre la prochaine ligne de progression")
+        self.assertFalse(self.D.busy()); self.assertFalse(self.D.queue_cancel(self.ctx)); self.assertEqual(self.fake.models, [])
+
+    def test_11_routes_de_la_fenetre_du_module(self):
+        code, data, _ = self.call("GET", "/vision"); self.assertEqual(code, 200)
+        self.assertEqual((data["model"], data["installed"], data["size_gb"], data["pull"]["state"]), ("qwen3-vl:4b", True, 3.3, "idle"))
+        code, data, _ = self.call("POST", "/vision/model", {"model": "qwen3-vl:2b"}); self.assertEqual((code, data["model"]), (200, "qwen3-vl:2b"))
+        self.assertEqual(self.call("GET", "/vision")[1]["size_gb"], 1.9); self.assertFalse(self.call("GET", "/vision")[1]["installed"])
+        code, data, _ = self.call("POST", "/vision/model", {"model": "../etc"}); self.assertEqual(code, 400)
+        self.fake.models.append("qwen3-vl:2b"); self.assertIn("Déjà installé", self.call("POST", "/vision/pull")[1]["message"]); self.assertEqual(self.fake.pull_calls, [])
+        self.D.set_vision_model("qwen3-vl:8b"); self.fake.pull_mode = "slow"
+        self.assertEqual(self.call("POST", "/vision/pull")[0], 200); self.assertEqual(self.call("POST", "/vision/pull")[0], 409, "un seul téléchargement à la fois")
+        end = time.time() + 5
+        while time.time() < end and self.call("GET", "/vision")[1]["pull"]["state"] != "running":
+            time.sleep(0.03)
+        self.assertEqual(self.call("GET", "/vision")[1]["pull"]["state"], "running"); self.assertTrue(self.call("POST", "/vision/cancel")[1]["ok"]); self.wait_pull(5)
+        down = type(self.ctx)(ollama_url=lambda: "http://127.0.0.1:9"); code, data, _ = self.D.handle("POST", "/vision/pull", {}, b"", down)
+        self.assertEqual(code, 409); self.assertIn("Ollama ne répond pas", data["error"]); self.assertEqual(len(self.fake.pull_calls), 1, "rien n'est lancé quand Ollama est éteint")
+
+    def test_12_le_module_passe_en_premier_pour_ces_phrases_et_son_autotest_tient(self):
+        first = re.compile(self.D.MODULE["chat_first"])
+        for phrase in ("installe le modele de vision", "tu sais lire les images", "peux tu regarder les images", "la vision est elle installee", "active la lecture des images"):
+            self.assertTrue(first.search(phrase), phrase)
+        for phrase in ("ouvre le navigateur", "lis mon dernier mail", "range mes telechargements"):
+            self.assertIsNone(first.search(phrase), phrase)
+        self.assertEqual(self.D.MODULE["version"], "0.2.0"); self.D.self_test()
+
+
+class V08770CoeurVision(unittest.TestCase):
+    """V8.77.0 — le cœur : l'image d'un message est décrite pour le modèle seulement, la file d'attente télécharge le modèle après le « OK »."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="v8770c_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.fake = _V8770FakeOllama(["qwen3-vl:4b"]); self.addCleanup(self.fake.close)
+        moddir = self.tmp / "modules"; moddir.mkdir(); shutil.copy(_MODDIR / "documents.py", moddir / "documents.py")
+        saved = (J.MODULES_DIR, J.MODULES_FAVORIS_PATH, dict(J._MODULES), J.OLLAMA_URL, J.QUEUE_FILE, J._module_post_message, J._v818_record)
+        self.posted = []
+
+        def back():
+            J.MODULES_DIR, J.MODULES_FAVORIS_PATH = saved[0], saved[1]; J._MODULES.clear(); J._MODULES.update(saved[2])
+            J.OLLAMA_URL, J.QUEUE_FILE, J._module_post_message, J._v818_record = saved[3:]
+            J._PROPOSALS.clear(); J._Q.update(paused=False, tasks=[], next_id=1)
+        self.addCleanup(back)
+        J.MODULES_DIR = moddir; J.MODULES_FAVORIS_PATH = self.tmp / "favoris.json"; J.OLLAMA_URL = self.fake.url; J.QUEUE_FILE = self.tmp / "file.json"
+        J._module_post_message = lambda cid, text: (self.posted.append((cid, text)) or True); J._v818_record = lambda *a, **k: None
+        J._PROPOSALS.clear(); J._Q.update(paused=False, tasks=[], next_id=1)
+        J.modules_load_all()
+        self.D = J._MODULES["documents"]["mod"]; self.D.PJ_DIR = self.tmp / "pj"
+        self.png = _v8770_png(40, 30)
+
+    def test_01_les_modules_savent_ou_parle_ollama(self):
+        self.assertEqual(J._module_ctx_for("documents").ollama_url(), self.fake.url)
+        J.OLLAMA_URL = "http://127.0.0.1:1"; self.assertEqual(J._module_ctx_for("documents").ollama_url(), "http://127.0.0.1:1", "l'adresse est relue à chaque appel")
+
+    def test_02_la_derniere_image_est_decrite_avec_la_question_les_anciennes_gardent_leur_description(self):
+        att = self.D.save_attachment("chat.png", self.png, 9)
+        history = [{"role": "user", "content": "Regarde.\n[[pj:%s:chat.png]]" % att["id"]}, {"role": "assistant", "content": "Je vois un chat."},
+                   {"role": "user", "content": "Quelle est la couleur du canapé ?\n[[pj:%s:chat.png]]" % att["id"]}]
+        out = J._pj_expand(history)
+        self.assertEqual(len(self.fake.vision_calls()), 1, "une seule description : l'ancien message reprend celle de la question récente")
+        self.assertIn("Quelle est la couleur du canapé ?", self.fake.vision_calls()[0]["messages"][0]["content"])
+        self.assertIn(self.fake.vision_answer, out[2]["content"]); self.assertIn(self.fake.vision_answer, out[0]["content"]); self.assertNotIn("[[pj:", out[0]["content"] + out[2]["content"])
+        self.assertTrue(out[2]["content"].startswith("Quelle est la couleur du canapé ?")); self.assertIn("[[pj:", history[0]["content"])
+
+    def test_02b_une_ancienne_image_n_est_pas_redecrite_avec_la_nouvelle_question(self):
+        a = self.D.save_attachment("a.png", self.png, 9)["id"]; b = self.D.save_attachment("b.png", _v8770_png(50, 40), 9)["id"]
+        self.fake.vision_answer = "Image A : un chat."; self.D.describe_image(a, "Regarde.")
+        self.fake.vision_answer = "Image B : un chien."
+        out = J._pj_expand([{"role": "user", "content": "Regarde.\n[[pj:%s:a.png]]" % a}, {"role": "assistant", "content": "Un chat."}, {"role": "user", "content": "Et celle-ci ?\n[[pj:%s:b.png]]" % b}])
+        self.assertEqual(len(self.fake.vision_calls()), 2, "seule la nouvelle image est décrite ; l'ancienne garde sa description")
+        self.assertIn("Image A : un chat.", out[0]["content"]); self.assertIn("Image B : un chien.", out[2]["content"]); self.assertNotIn("Image B", out[0]["content"])
+
+    def test_03_de_bout_en_bout_le_modele_principal_recoit_la_description_apres_la_vision(self):
+        att = self.D.save_attachment("chat.png", self.png, 9)
+        self.assertEqual(J.ollama_request([{"role": "user", "content": "Que vois-tu ?\n[[pj:%s:chat.png]]" % att["id"]}]), "Réponse du modèle principal.")
+        calls = self.fake.chat_calls; self.assertEqual(len(self.fake.vision_calls()), 1)
+        self.assertTrue(any(m.get("images") for m in calls[0]["messages"]), "la vision passe avant le modèle principal")
+        main = self.fake.main_calls()[-1]; last = [m for m in main["messages"] if m["role"] == "user"][-1]["content"]
+        self.assertIn(self.fake.vision_answer, last); self.assertIn("peut contenir des erreurs", last); self.assertTrue(last.startswith("Que vois-tu ?"))
+
+    def test_04_sans_modele_de_vision_le_modele_principal_est_prevenu_de_ne_rien_inventer(self):
+        self.fake.models[:] = []; att = self.D.save_attachment("chat.png", self.png, 9)
+        J.ollama_request([{"role": "user", "content": "Que vois-tu ?\n[[pj:%s:chat.png]]" % att["id"]}])
+        last = [m for m in self.fake.main_calls()[-1]["messages"] if m["role"] == "user"][-1]["content"]
+        self.assertIn("PAS pu regarder cette image", last); self.assertIn("n'invente rien", last); self.assertEqual(self.fake.vision_calls(), [])
+
+    def test_05_installer_le_modele_attend_le_ok_puis_la_file_le_telecharge_et_le_relit(self):
+        self.fake.models[:] = []
+        reply = J._modules_chat(7, "installe le modèle de vision")
+        self.assertIn("3,3 Go", reply); self.assertIn("Réponds « OK »", reply); self.assertEqual(self.fake.pull_calls, [], "rien ne part sans OK")
+        J._queue_tick(); self.assertEqual(J._Q["tasks"], [])
+        answer = J._proposal_reply(7, "OK"); self.assertTrue(answer)
+        end = time.time() + 20
+        while time.time() < end and not any(t["etat"] == "termine" for t in J._Q["tasks"]):
+            J._queue_tick(); time.sleep(0.05)
+        task = J._Q["tasks"][0]; self.assertEqual(task["etat"], "termine", task); self.assertIn("relu dans la liste d'Ollama", task["message"]); self.assertIn("qwen3-vl:4b", self.fake.models)
+        self.assertIn("déjà installé", J._modules_chat(7, "installe le modèle de vision"))
+
+    def test_06_dire_annule_ne_telecharge_rien(self):
+        self.fake.models[:] = []
+        J._modules_chat(8, "installe le modèle de vision"); J._proposal_reply(8, "annule")
+        for _ in range(5):
+            J._queue_tick(); time.sleep(0.02)
+        self.assertEqual(self.fake.pull_calls, []); self.assertEqual(J._Q["tasks"], [])
+
+
+class V08770ImagesNavigateur(unittest.TestCase):
+    """V8.77.0 — dans un vrai navigateur : une grande image est réduite avant l'envoi, s'affiche en aperçu, et le modèle de vision (faux Ollama) la décrit pour la réponse."""
+
+    open_page = V0874PremierDemarrageNavigateur.open_page
+    CONFIG = {"user_name": "Léa", "city": {"name": "Lyon", "latitude": 45.7, "longitude": 4.8, "timezone": "Europe/Paris", "aliases": []}}
+
+    def setUp(self):
+        import tempfile
+        self.mtmp = pathlib.Path(tempfile.mkdtemp(prefix="v8770_b_")); self.addCleanup(shutil.rmtree, self.mtmp, True)
+        self.fake = _V8770FakeOllama(["qwen3-vl:4b"]); self.addCleanup(self.fake.close)
+        moddir = self.mtmp / "modules"; moddir.mkdir(); shutil.copy(_MODDIR / "documents.py", moddir / "documents.py")
+        saved = (J.MODULES_DIR, J.MODULES_FAVORIS_PATH, dict(J._MODULES), J.OLLAMA_URL)
+
+        def back():
+            J.MODULES_DIR, J.MODULES_FAVORIS_PATH = saved[0], saved[1]; J._MODULES.clear(); J._MODULES.update(saved[2]); J.OLLAMA_URL = saved[3]
+        self.addCleanup(back)
+        J.MODULES_DIR = moddir; J.MODULES_FAVORIS_PATH = self.mtmp / "favoris.json"; J.OLLAMA_URL = self.fake.url
+        J.modules_load_all()
+        self.D = J._MODULES["documents"]["mod"]; self.D.PJ_DIR = self.mtmp / "pj"
+        real = J.urllib.request.urlopen
+
+        def only_fake(req, *args, **kwargs):                         # Internet est coupé ; seul le faux Ollama répond
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if not url.startswith(self.fake.url):
+                raise J.urllib.error.URLError("hors ligne (test)")
+            return real(req, *args, **kwargs)
+        J.urllib.request.urlopen = only_fake; self.addCleanup(setattr, J.urllib.request, "urlopen", real)
+
+    def ask(self, page, text, n):
+        page.fill("#messageInput", text); page.press("#messageInput", "Enter")
+        page.wait_for_function("k=>document.querySelectorAll('.message.assistant').length>=k", arg=n, timeout=30000)
+
+    def attach(self, page, name, data, mime):
+        page.set_input_files("#attachInput", {"name": name, "mimeType": mime, "buffer": data})
+        page.wait_for_function("n=>document.querySelector('#attachBar')&&[...document.querySelectorAll('#attachBar .pj-chip')].some(c=>c.textContent.includes(n))||document.getElementById('attachMsg').textContent.includes(n)", arg=name, timeout=15000)
+
+    def answer_call(self, needle):
+        """Le dernier appel du modèle principal dont le message de l'utilisateur contient ce texte (d'autres appels, comme la classification d'intention, passent aussi par Ollama)."""
+        hits = [[m for m in c["messages"] if m["role"] == "user"][-1]["content"] for c in self.fake.main_calls() if any(needle in m.get("content", "") for m in c["messages"] if m["role"] == "user")]
+        self.assertTrue(hits, "aucun appel du modèle principal ne contient : " + needle)
+        return hits[-1]
+
+    def thumb_ok(self, page, selector):
+        page.wait_for_function("s=>{const i=document.querySelector(s);return !!i&&i.complete&&i.naturalWidth>0}", arg=selector, timeout=10000)
+        return page.evaluate("s=>document.querySelector(s).naturalWidth", selector)
+
+    def test_01_grande_image_reduite_apercu_description_et_reponse(self):
+        page = self.open_page(self.CONFIG)
+        big = _v8770_png(2000, 1000)
+        self.attach(page, "vacances", big, "image/png")
+        self.assertEqual(self.thumb_ok(page, "#attachBar img.pj-thumb"), 1280, "l'aperçu montre l'image réduite")
+        att_id = page.get_attribute("#attachBar .pj-chip[data-id]", "data-id"); stored = self.D.image_bytes(att_id); card = self.D.load_attachment(att_id)
+        self.assertEqual(_v8770_jpeg_size(stored), (1280, 640)); self.assertEqual(card["name"], "vacances.jpg"); self.assertLess(len(stored), 200000)
+        self.ask(page, "Que vois-tu ?", 1)
+        self.assertEqual(len(self.fake.vision_calls()), 1)
+        import base64
+        self.assertEqual(base64.b64decode(self.fake.vision_calls()[0]["messages"][0]["images"][0]), stored)
+        last = self.answer_call(self.fake.vision_answer); self.assertTrue(last.startswith("Que vois-tu ?"))
+        self.assertIn("Réponse du modèle principal.", page.locator(".message.assistant").last.inner_text())
+        self.assertEqual(self.thumb_ok(page, ".message.user .pj-chips img.pj-thumb"), 1280)
+        with J.db_connect() as conn:
+            row = conn.execute("SELECT content FROM chat_messages WHERE role='user' ORDER BY id DESC LIMIT 1").fetchone()["content"]
+        self.assertIn("[[pj:", row); self.assertNotIn("chat roux", row, "la description n'est jamais enregistrée dans la conversation")
+        page.reload(); page.wait_for_selector("#messageInput")
+        try:
+            page.wait_for_selector(".message.user .pj-chip", timeout=4000)
+        except Exception:
+            page.click(".conversation-list >> text=Que vois-tu ?", timeout=10000); page.wait_for_selector(".message.user .pj-chip", timeout=10000)
+        self.assertEqual(self.thumb_ok(page, ".message.user .pj-chips img.pj-thumb"), 1280, "l'aperçu revient avec la conversation")
+        self.assertEqual(self.errors, [])
+
+    def test_02_petite_image_collee_part_telle_quelle(self):
+        import base64
+        page = self.open_page(self.CONFIG)
+        small = _v8770_png(300, 200)
+        page.evaluate("b=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));const dt=new DataTransfer();dt.items.add(new File([u],'image.png',{type:'image/png'}));document.getElementById('messageInput').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}", base64.b64encode(small).decode("ascii"))
+        page.wait_for_selector("#attachBar .pj-chip:has-text('capture')", timeout=10000)
+        att_id = page.get_attribute("#attachBar .pj-chip[data-id]", "data-id")
+        self.assertEqual(self.D.image_bytes(att_id), small, "une image déjà petite n'est pas recompressée"); self.assertTrue(self.D.load_attachment(att_id)["name"].endswith(".png"))
+        self.assertEqual(self.thumb_ok(page, "#attachBar img.pj-thumb"), 300); self.assertEqual(self.errors, [])
+
+    def test_03_sans_modele_de_vision_la_pastille_le_dit_et_la_reponse_n_invente_rien(self):
+        self.fake.models[:] = []
+        page = self.open_page(self.CONFIG)
+        self.attach(page, "photo.png", _v8770_png(200, 100), "image/png")
+        self.assertIn("je ne peux pas la regarder", page.inner_text("#attachBar")); self.assertIn("installe le modèle de vision", page.inner_text("#attachBar"))
+        self.ask(page, "Décris cette photo.", 1)
+        last = self.answer_call("PAS pu regarder cette image"); self.assertIn("n'invente rien", last); self.assertEqual(self.fake.vision_calls(), []); self.assertEqual(self.errors, [])
+
+    def test_04_la_fenetre_du_module_montre_l_etat_et_lance_le_telechargement(self):
+        self.fake.models[:] = []; self.fake.pull_mode = "slow"
+        page = self.open_page(self.CONFIG)
+        page.click('[data-mod="documents"]'); page.wait_for_selector("#visState", state="visible", timeout=10000)
+        page.wait_for_function("()=>/pas install/.test(document.getElementById('visState').textContent)", timeout=10000)
+        self.assertIn("qwen3-vl:4b", page.input_value("#visModel")); self.assertFalse(page.is_disabled("#visPull")); self.assertTrue(page.is_hidden("#visCancel"))
+        page.click("#visPull"); page.wait_for_function("()=>/30 %/.test(document.getElementById('visState').textContent)", timeout=15000)
+        self.assertTrue(page.is_disabled("#visPull")); self.assertTrue(page.is_visible("#visCancel"))
+        page.click("#visCancel"); page.wait_for_function("()=>!document.getElementById('visState').textContent.includes('30 %')", timeout=10000)
+        page.wait_for_function("()=>document.getElementById('visCancel').classList.contains('hidden')", timeout=10000)
+        self.assertEqual(self.fake.models, []); self.assertEqual(self.errors, [])
+
+
+# =============================================================================================================================
+# V8.78.0 — NOMS MAL DICTÉS. Les vraies dictées de Kevin (30/11) : « Qubitorent », « Autorrent », « QB torrent », « Cubit torrent », « CubitoRent V5.1.0 » pour qBittorrent.
+# Un nom qui SE DIT comme une fenêtre ouverte ou une application installée donne une QUESTION (« C'est bien … ? »), jamais une action ; le « oui » fait le geste et retient le nom.
+# =============================================================================================================================
+class V08780NomsMalDictes(unittest.TestCase):
+    CHROME, CHROMIUM, ACROBAT, PYTHON = V0873FenetresGenerales.CHROME, V0873FenetresGenerales.CHROMIUM, V0873FenetresGenerales.ACROBAT, V0873FenetresGenerales.PYTHON
+    QB = r"C:\Program Files\qBittorrent\qbittorrent.exe"
+    HEARD = ("Qubitorent", "Cubit torrent", "QB torrent", "Cubitorent", "kubit torrent", "qbit torrent", "cubi torrent", "cubit torent")
+    OTHERS = ("Chrome", "Claude", "Steam", "Acrobat Reader", "Firefox", "Discord", "Blender", "Gestionnaire des tâches", "Explorateur de fichiers", "Bloc-notes", "Calculatrice",
+              "VLC media player", "Notepad++", "Spotify", "WinRAR", "Cheat Engine", "Python 3.12", "Armoury Crate", "Epic Games Launcher", "Ubisoft Connect", "Visual Studio Code",
+              "Paint", "Photoshop", "Excel", "Word", "PowerPoint", "Jarvis_GitHub.zip", "Mise à jour disponible", "Google Chrome", "Windows Terminal")
+
+    def setUp(self):
+        import tempfile
+        V0873FenetresGenerales.setUp(self)
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="v8780_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        J._V873_NEAR.clear(); self.addCleanup(J._V873_NEAR.clear)
+        self.alias = self.tmp / "alias.json"
+        for p in (unittest.mock.patch.object(J, "APP_CONFIRMED_ALIASES_PATH", self.alias), unittest.mock.patch.object(J, "discover_windows_apps", lambda: [])):
+            p.start(); self.addCleanup(p.stop)
+        self.W.append([301, "qBittorrent v5.1.0", self.QB, False])
+
+    def say(self, message, cid=5):
+        return J._v873_chat(cid, message)
+
+    def aliases(self):
+        return json.loads(self.alias.read_text(encoding="utf-8")) if self.alias.exists() else {}
+
+    def test_01_le_son_des_vraies_dictees(self):
+        for heard in self.HEARD:
+            self.assertGreaterEqual(J._phon_score(heard, "qBittorrent"), J._PHON_SURE, heard)
+            for other in self.OTHERS:
+                self.assertLess(J._phon_score(heard, other), J._PHON_MIN, heard + " / " + other)
+        for vague in ("Autorrent", "Torrent"):
+            self.assertTrue(J._PHON_MIN <= J._phon_score(vague, "qBittorrent") < J._PHON_SURE, vague + " : ça ressemble, sans certitude")
+        self.assertEqual(J._phon_score("", "qBittorrent"), 0.0); self.assertEqual(J._phon_score("ab", "abc"), 0.0, "un nom trop court ne se compare pas")
+        self.assertEqual(J._phon_key("Cubitorent"), J._phon_key("cubit torrent")); self.assertNotEqual(J._phon_key("Chrome"), J._phon_key("Chromium"))
+
+    def test_02_une_proposition_pour_chaque_dictee_et_rien_n_est_fait(self):
+        for message, verb in (("Mets au premier plan Cubit torrent", "mettre au premier plan"), ("Minimise cubit torrent", "minimiser"), ("Ferme QB torrent", "fermer"),
+                              ("Minimise CubitoRent V5.1.0", "minimiser"), ("Agrandis kubit torrent", "agrandir"), ("Mets qbit torrent au premier plan", "mettre au premier plan")):
+            J._V873_NEAR.clear(); self.log.clear()
+            out = self.say(message)
+            self.assertIsNotNone(out, message); self.assertIn("qBittorrent v5.1.0", out); self.assertIn("C'est bien celle-là ?", out); self.assertIn("Aucune action exécutée", out); self.assertIn(verb, out)
+            self.assertEqual(self.log, [], message + " : rien n'est fait avant le « oui »")
+            self.assertEqual([w["hwnd"] for w in J._V873_NEAR[5]["cands"]], [301])
+
+    def test_03_oui_fait_le_geste_verifie_et_retient_le_nom(self):
+        self.assertIn("cubit torrent", self.say("Mets au premier plan Cubit torrent"))
+        out = self.say("oui")
+        self.assertEqual(self.log, [("front", 301)]); self.assertIn("(vérifiée)", out); self.assertIn("Je retiens que « cubit torrent » veut dire « qBittorrent »", out)
+        self.assertEqual(self.aliases(), {"cubit torrent": "qBittorrent"}, "retenu ET relu dans le fichier")
+        self.log.clear()
+        out = self.say("Mets au premier plan Cubit torrent")
+        self.assertEqual(self.log, [("front", 301)], "la fois suivante : plus de question"); self.assertNotIn("C'est bien", out or "")
+        self.log.clear()
+        self.assertIn("C'est bien celle-là ?", self.say("Mets au premier plan QB torrent")); self.assertEqual(self.log, [], "une autre façon de l'écrire redemande une fois")
+
+    def test_04_non_ne_fait_rien_et_ne_retient_rien(self):
+        self.say("Minimise cubit torrent"); out = self.say("non")
+        self.assertIn("rien n'a été fait", out); self.assertEqual(self.log, []); self.assertEqual(self.aliases(), {}); self.assertNotIn(5, J._V873_NEAR)
+
+    def test_05_une_autre_demande_abandonne_la_question(self):
+        self.say("Minimise cubit torrent")
+        self.assertIsNone(self.say("Quelle heure est-il ?")); self.assertNotIn(5, J._V873_NEAR)
+        self.assertIsNone(self.say("oui")); self.assertEqual(self.log, []); self.assertEqual(self.aliases(), {})
+
+    def test_06_plusieurs_fenetres_du_meme_programme_liste_numerotee(self):
+        self.W.append([302, "Mise à jour de qBittorrent disponible", self.QB, False])
+        out = self.say("Minimise cubit torrent")
+        self.assertIn("Dis le numéro", out); self.assertIn("qBittorrent v5.1.0", out); self.assertIn("Mise à jour de qBittorrent disponible", out); self.assertEqual(self.log, [])
+        lines = {line.split(". ", 1)[1]: int(line.split(". ", 1)[0]) for line in out.split("\n") if re.match(r"^\d\. ", line)}
+        self.assertIn("Dis le numéro", self.say("oui"), "« oui » ne choisit pas entre plusieurs fenêtres"); self.assertEqual(self.log, [])
+        self.assertIn("Numéro invalide", self.say("9"))
+        out = self.say(str(lines["Mise à jour de qBittorrent disponible"]))
+        self.assertEqual(self.log, [("minimize", 302)]); self.assertIn("Je retiens", out); self.assertEqual(self.aliases(), {"cubit torrent": "qbittorrent"}, "titre trop long : on retient le nom du programme")
+
+    def test_07_ce_qui_ne_ressemble_a_rien_n_est_pas_propose(self):
+        for message in ("Mets au premier plan Photoshop", "Minimise Excel", "Ferme la porte du garage"):
+            self.assertIsNone(self.say(message), message)
+        self.assertEqual(self.log, []); self.assertNotIn(5, J._V873_NEAR)
+
+    def test_08_la_fenetre_de_jarvis_n_est_jamais_proposee(self):
+        self.W[:] = [w for w in self.W if w[0] != 301]
+        self.assertIsNone(self.say("Minimise Jarvice")); self.assertNotIn(5, J._V873_NEAR); self.assertEqual(self.log, [])
+
+    def test_09_phrase_coupee_par_la_dictee_et_lettre_egaree(self):
+        out = self.say("Mets-le au premier plan. Cubit torrent.")
+        self.assertIsNotNone(out); self.assertIn("qBittorrent v5.1.0", out); self.assertIn("C'est bien celle-là ?", out); self.assertEqual(self.log, [])
+        J._V873_NEAR.clear()
+        self.alias.write_text(json.dumps({"cubit torrent": "qBittorrent"}), encoding="utf-8")
+        for message in ("Mets au premier plan. Cubit torrent.", "K\nMets au premier plan cubit torrent", "Mets-le au premier plan. Cubit torrent."):
+            self.log.clear(); J._V873_NEAR.clear(); self.say(message)
+            self.assertEqual(self.log, [("front", 301)], message)
+        self.log.clear()
+        self.assertIsNone(self.say("Mets au premier plan. Merci.")); self.assertEqual(self.log, [])
+
+    def test_10_une_chaine_s_arrete_a_la_question(self):
+        out = self.say("Minimise cubit torrent puis ferme Acrobat")
+        self.assertIn("C'est bien celle-là ?", out); self.assertIn("Les étapes suivantes ne sont pas faites", out); self.assertEqual(self.log, [], "la question arrête la chaîne : ni la 1re ni la 2e étape")
+        J._V873_NEAR.clear()
+        out = self.say("Minimise Qubitorent puis ferme QB torrent")
+        self.assertIn("Étape 1/2", out); self.assertIn("C'est bien celle-là ?", out); self.assertEqual(self.log, [("minimize", 301)], "la 1re étape (nom compris) est faite, la 2e pose la question")
+        self.assertEqual(J._V873_NEAR[5]["op"], "close")
+
+    def test_11_applications_installees_candidat_jamais_exact(self):
+        apps = [{"name": "qBittorrent"}, {"name": "Steam"}, {"name": "Notepad++"}, {"name": "Mediainfo"}]
+        with unittest.mock.patch.object(J, "discover_windows_apps", lambda: apps), unittest.mock.patch.object(J, "_semantic_identity_suggestions", lambda s, r=None: []):
+            for heard in ("qubitorent", "cubit torrent", "QB torrent", "cubitorent", "kubitorent", "cubit horent"):
+                ranked = J._identity_candidates(heard, {}); labels = [l for _s, l in ranked]
+                self.assertEqual(labels[:1], ["qBittorrent"], heard); self.assertTrue(J._PHON_SURE <= ranked[0][0] < 1.0, "jamais « exact » : " + heard)
+                self.assertNotIn("Steam", labels)
+                status, _ident, detail = J.resolve_app_identity_for_action(heard, "launch", {})
+                self.assertEqual((status, detail), ("suggest", ["qBittorrent"]), heard)
+            self.assertEqual(J.resolve_app_identity_for_action("qbittorrent", "launch", {})[:2], ("catalog", "qBittorrent"))
+
+    def test_12_un_nom_deja_compris_a_peu_pres_agit_comme_avant_sans_rien_retenir(self):
+        out = self.say("Minimise Qubitorent")
+        self.assertEqual(self.log, [("minimize", 301)], "V8.73 : l'approximatif sûr agit directement (geste anodin, vérifié)"); self.assertIn("vérifiée", out)
+        self.assertEqual(self.aliases(), {}, "sans « oui » on ne retient rien"); self.assertNotIn(5, J._V873_NEAR)
+
+    def test_13_plusieurs_fenetres_approximatives_le_numero_retient_le_nom(self):
+        self.W.append([302, "Mise à jour de qBittorrent disponible", self.QB, False])
+        out = self.say("Minimise Qubitorent")
+        self.assertIn("Plusieurs fenêtres correspondent", out); self.assertIn("Dis simplement le numéro", out); self.assertEqual(self.log, []); self.assertEqual(self.aliases(), {})
+        lines = {line.split(". ", 1)[1]: int(line.split(". ", 1)[0]) for line in out.split("\n") if re.match(r"^\d\. ", line)}
+        out = self.say(str(lines["qBittorrent v5.1.0"]))
+        self.assertEqual(self.log, [("minimize", 301)]); self.assertIn("Je retiens que « qubitorent »", out); self.assertEqual(self.aliases(), {"qubitorent": "qBittorrent"})
+
+    def test_14_le_complement_apres_l_expression_est_compris(self):
+        self.assertEqual(J._v873_clause("Minimise qBittorrent v5.1.0")[:2], ("minimize", "qbittorrent v5.1.0"), "un numéro de version n'est pas « la 1re fenêtre »")
+        self.assertIsNone(J._v873_clause("Minimise la 2"), "un vrai numéro reste « la 2e fenêtre »")
+        for text, expected in (("Mets au premier plan qBittorrent", ("front", "qbittorrent")), ("Mets devant Chrome", ("front", "chrome")), ("mets le au premier plan", ("front", ""))):
+            got = J._v873_clause(text)
+            self.assertIsNotNone(got, text); self.assertEqual(got[:2], expected, text)
+        self.assertIsNone(J._v873_clause("Mets la table"), "pas un geste de fenêtre")

@@ -1,7 +1,9 @@
-"""Documents de Jarvis — module autonome (V0.1.0) : lire les fichiers glissés dans le chat (texte, Markdown, CSV, JSON, code, Word, Excel, PowerPoint, PDF)
-et en retrouver des passages. Tout reste sur cet ordinateur : rien n'est envoyé sur Internet.
+"""Documents de Jarvis — module autonome (V0.2.0) : lire les fichiers glissés dans le chat (texte, Markdown, CSV, JSON, code, Word, Excel, PowerPoint, PDF)
+en retrouver des passages, et regarder les images avec un modèle de vision LOCAL (Ollama). Tout reste sur cet ordinateur : rien n'est envoyé sur Internet.
 
-Principes (règles de fond de Kevin : honnêteté d'abord) :
+Principes (règles de fond du projet : honnêteté d'abord) :
+  • une image est décrite par un modèle de vision installé sur l'ordinateur (Ollama, par défaut « qwen3-vl:4b ») ; sans lui, Jarvis dit qu'il ne peut pas la voir
+    et ne devine jamais son contenu. Jarvis ne télécharge ce modèle qu'après un « OK » (chat : « installe le modèle de vision ») ;
   • un fichier est lu avec les seuls outils de base de Python (zipfile + texte XML) ; le PDF demande la bibliothèque « pypdf » : sans elle, Jarvis le DIT ;
   • ce que Jarvis ne sait pas lire (scan sans texte, ancien format .doc / .xls, image tant qu'aucun modèle de vision n'est installé) est refusé avec la raison,
     jamais « deviné » ;
@@ -16,10 +18,15 @@ import io
 import json
 import os
 import re
+import base64
+import hashlib
 import secrets
+import socket
 import threading
 import time
 import unicodedata
+import urllib.error
+import urllib.request
 import zipfile
 
 try:
@@ -27,8 +34,9 @@ try:
 except Exception:
     _CFG = None
 
-MODULE = {"id": "documents", "name": "Documents", "icon": "📎", "version": "0.1.0",
-          "title": "Documents — fichiers joints au chat et recherche dans leur contenu", "max_body": 40 * 1024 * 1024 + 65536}
+MODULE = {"id": "documents", "name": "Documents", "icon": "📎", "version": "0.2.0",
+          "title": "Documents — fichiers joints au chat, images et recherche dans leur contenu", "max_body": 40 * 1024 * 1024 + 65536,
+          "chat_first": r"\bmodele (?:de )?vision\b|\b(?:lire|voir|regarder|comprendre|analyser) (?:les |mes |des )?images?\b|\blecture (?:des )?images\b|\bvision (?:est[ -]elle )?(?:installee|prete|active)\b"}
 
 
 def _data_dir(name):
@@ -44,6 +52,15 @@ MAX_SHEET_ROWS = 400
 MAX_ZIP_MEMBER = 60 * 1024 * 1024   # protection contre une « bombe » zip : on ne lit jamais plus que cela dans un fichier du paquet
 KEEP_ATTACHMENTS = 300
 _ID = re.compile(r"^[0-9a-f]{12}$")
+DEFAULT_VISION_MODEL = "qwen3-vl:4b"
+VISION_SIZES_GB = {"qwen3-vl:2b": 1.9, "qwen3-vl:4b": 3.3, "qwen3-vl:8b": 6.1}
+VISION_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,60}(?::[A-Za-z0-9._-]{1,40})?$")
+MAX_IMAGE_BYTES = 12 * 1024 * 1024        # la page réduit déjà les images (1280 pixels) : au-delà, quelque chose cloche
+VISION_TIMEOUT = 240                      # premier appel : le modèle se charge en mémoire
+DEFAULT_OLLAMA = "http://127.0.0.1:11434"
+_PULL = {"state": "idle", "pct": 0.0, "done": 0, "total": 0, "status": "", "error": "", "model": "", "cancel": False}
+_PULL_LOCK = threading.Lock()
+_PULL_RESP = [None]                      # la connexion de téléchargement en cours (pour pouvoir l'interrompre sans attendre la prochaine ligne)
 _LOCK = threading.Lock()
 _CTX = [None]
 
@@ -266,6 +283,8 @@ def extract(name, data):
     if not data:
         raise DocError("Ce fichier est vide.")
     if ext in IMAGE_EXT:
+        if len(data) > MAX_IMAGE_BYTES:
+            raise DocError("Cette image fait %d Mo : au-delà de %d Mo je ne la regarde pas (ta page la réduit d'ordinaire toute seule)." % (len(data) // (1024 * 1024), MAX_IMAGE_BYTES // (1024 * 1024)))
         return {"kind": "image", "text": "", "pages": 0, "note": ""}
     if ext in OLD_OFFICE:
         raise DocError("Le format %s est un ancien format que je ne lis pas. Enregistre-le en %s (Fichier > Enregistrer sous) puis glisse-le de nouveau." % (ext, OLD_OFFICE[ext]))
@@ -293,7 +312,7 @@ def extract(name, data):
             raise DocError("Ce fichier ne contient aucun texte.")
         return {"kind": "texte" if ext not in {".py", ".js", ".ts", ".java", ".c", ".cpp", ".cs", ".go", ".rs", ".sh", ".bat", ".ps1", ".sql"} else "code", "text": text.strip(), "pages": 0, "note": ""}
     shown = ext or "sans extension"
-    raise DocError("Je ne sais pas lire les fichiers « %s ». Je lis : %s. Les images arrivent avec un modèle de vision." % (shown, SUPPORTED_TEXT))
+    raise DocError("Je ne sais pas lire les fichiers « %s ». Je lis : %s. Les images passent par le modèle de vision (dis « installe le modèle de vision » s'il manque)." % (shown, SUPPORTED_TEXT))
 
 
 # ---------------------------------------------------------------------------------------------- stockage
@@ -317,6 +336,8 @@ def save_attachment(name, data, conversation_id=0):
     text = info["text"]
     kept = text[:MAX_TEXT_CHARS]
     note = info.get("note", "")
+    if info["kind"] == "image":
+        note = _vision_note()
     if len(text) > len(kept):
         note = (note + " " if note else "") + "Texte gardé : les %d premiers caractères sur %d." % (len(kept), len(text))
     att_id = secrets.token_hex(6)
@@ -470,7 +491,7 @@ def excerpt(text, question="", budget=9000):
     return "\n\n".join(out), False
 
 
-def prompt_block(ids, question="", budget=9000, vision=None):
+def prompt_block(ids, question="", budget=9000, vision=None, reuse=False):
     """Texte à glisser dans le message envoyé au modèle pour ces pièces jointes (jamais affiché). Honnête sur ce qui est tronqué ou illisible."""
     ids = [i for i in ids if _ID.match(str(i or ""))][:6]
     if not ids:
@@ -486,12 +507,14 @@ def prompt_block(ids, question="", budget=9000, vision=None):
         if card.get("pages"):
             head += ", %d page(s)" % card["pages"]
         if card["kind"] == "image":
-            desc = vision(card, question) if callable(vision) else None
-            if desc:
-                blocks.append(head + ", image] Description produite par le modèle de vision local (peut contenir des erreurs) :\n" + desc + "\n[Fin de l'image]")
+            if callable(vision):
+                desc, why = vision(card, question), "le modèle de vision n'a pas répondu"
             else:
-                blocks.append(head + ", image] Je n'ai PAS pu regarder cette image (aucun modèle de vision n'est installé ou il n'a pas répondu). Dis-le franchement à l'utilisateur ; "
-                              "n'invente rien sur son contenu.]")
+                desc, why = describe_image(att_id, question, reuse=reuse)
+            if desc:
+                blocks.append(head + ", image] Description produite par le modèle de vision local (peut contenir des erreurs ; ne la présente pas comme une certitude) :\n" + desc + "\n[Fin de l'image]")
+            else:
+                blocks.append(head + ", image] Je n'ai PAS pu regarder cette image : " + str(why) + " Dis-le franchement à l'utilisateur ; n'invente rien sur son contenu.]")
             continue
         body, complete = excerpt(card.get("text", ""), question, per)
         head += ", %d caractères" % card.get("chars", 0)
@@ -527,13 +550,305 @@ def search_attachments(query, limit=8):
     return rows[:limit]
 
 
+# ---------------------------------------------------------------------------------------------- vision (images) et téléchargement du modèle
+def _settings_path():
+    return PJ_DIR.parent / "reglages.json"          # à côté des pièces jointes : un seul dossier de données (et les tests le redirigent d'un coup)
+
+
+def _settings():
+    try:
+        data = json.loads(_settings_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def vision_model():
+    name = str(_settings().get("vision_model") or "")
+    return name if VISION_NAME.match(name) else DEFAULT_VISION_MODEL
+
+
+def set_vision_model(name):
+    name = str(name or "").strip()
+    if not VISION_NAME.match(name):
+        raise DocError("« %s » n'est pas un nom de modèle valide (exemple : qwen3-vl:4b)." % name[:60])
+    data = _settings()
+    data["vision_model"] = name
+    _write_atomic(_settings_path(), data)
+    if vision_model() != name:
+        raise DocError("Le réglage n'a pas été gardé (relecture impossible).")
+    return name
+
+
+def _ollama_url():
+    ctx = _CTX[0]
+    try:
+        url = getattr(ctx, "ollama_url", None)
+        url = url() if callable(url) else url
+    except Exception:
+        url = None
+    return str(url or DEFAULT_OLLAMA).rstrip("/")
+
+
+def _ollama_json(path, payload=None, timeout=10):
+    """Appel simple à Ollama (réponse JSON). Lève DocError avec un texte clair."""
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(_ollama_url() + path, data=data, headers={"Content-Type": "application/json"}, method="GET" if payload is None else "POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8", "replace")).get("error", "")
+        except Exception:
+            detail = ""
+        raise DocError("Ollama a répondu une erreur (%d)%s." % (exc.code, " : " + detail[:200] if detail else ""))
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise DocError("Ollama ne répond pas (est-il lancé ?).")
+
+
+def _model_listed(name, tags):
+    want = name.lower()
+    want_full = want if ":" in want else want + ":latest"
+    for m in (tags.get("models") or []):
+        got = str(m.get("name") or m.get("model") or "").lower()
+        if got in (want, want_full):
+            return True
+    return False
+
+
+def vision_status(timeout=3):
+    """-> (installé : True / False / None si Ollama ne répond pas, message)."""
+    model = vision_model()
+    try:
+        tags = _ollama_json("/api/tags", None, timeout)
+    except DocError as exc:
+        return None, str(exc)
+    if _model_listed(model, tags):
+        return True, "Le modèle de vision « %s » est installé." % model
+    return False, "Le modèle de vision « %s » n'est pas installé : dis « installe le modèle de vision »." % model
+
+
+def _vision_note():
+    ok, msg = vision_status(1.5)
+    if ok:
+        return ""
+    return "je ne peux pas la regarder : " + ("Ollama ne répond pas" if ok is None else "modèle de vision absent (dis « installe le modèle de vision »)")
+
+
+def _qkey(question):
+    return hashlib.sha1(_fold(" ".join(str(question or "").split())).encode("utf-8")).hexdigest()[:12]
+
+
+def _vision_prompt(question):
+    q = " ".join(str(question or "").split())[:400]
+    generic = (not q) or bool(re.fullmatch(r"(?i)(?:que|qu') ?(?:vois|contient|y a[ -]t[ -]il)[^?]*\?|d[ée]cris[^?]*", q))
+    base = ("Tu regardes une image envoyée par l'utilisateur. Décris précisément en français ce que tu vois : objets, personnes, lieu, couleurs, disposition ; "
+            "recopie tel quel tout texte lisible (titres, chiffres, légendes). N'invente rien : si un détail n'est pas visible ou pas lisible, écris-le.")
+    return base if generic else base + "\nPuis réponds à cette question de l'utilisateur, d'après l'image seulement : « " + q + " »"
+
+
+def describe_image(att_id, question="", reuse=False):
+    """-> (description, raison). Une description est gardée dans la fiche : la même question ne relance pas le modèle ; reuse=True reprend la dernière."""
+    card = load_attachment(att_id)
+    raw = image_bytes(att_id)
+    if card is None or raw is None:
+        return None, "l'image n'est plus gardée."
+    cache = card.get("vision") if isinstance(card.get("vision"), dict) else {}
+    key = _qkey(question)
+    if key in cache.get("by_question", {}):
+        return cache["by_question"][key], ""
+    if reuse and cache.get("last"):
+        return cache["last"], ""
+    model = vision_model()
+    ok, msg = vision_status(3)
+    if ok is None:
+        return None, msg
+    if not ok:
+        return None, msg
+    payload = {"model": model, "stream": False, "think": False, "keep_alive": "5m",
+               "messages": [{"role": "user", "content": _vision_prompt(question), "images": [base64.b64encode(raw).decode("ascii")]}],
+               "options": {"temperature": 0.2, "num_ctx": 6144, "num_predict": 700}}
+    try:
+        answer = _ollama_json("/api/chat", payload, VISION_TIMEOUT)
+    except DocError as exc:
+        return None, str(exc)
+    text = str(((answer.get("message") or {}).get("content")) or "").strip()
+    if not text:
+        return None, "le modèle de vision « %s » a répondu vide." % model
+    with _LOCK:
+        fresh = load_attachment(att_id) or card
+        v = fresh.get("vision") if isinstance(fresh.get("vision"), dict) else {}
+        by = dict(v.get("by_question", {}))
+        by[key] = text
+        for old in list(by)[:-5]:
+            by.pop(old, None)
+        fresh["vision"] = {"model": model, "last": text, "by_question": by}
+        _write_atomic(PJ_DIR / (att_id + ".json"), fresh)
+    return text, ""
+
+
+def _fmt_gb(n):
+    return ("%.1f" % (n / 1e9)).replace(".", ",") + " Go"
+
+
+def _pull_worker(model):
+    url = _ollama_url() + "/api/pull"
+    req = urllib.request.Request(url, data=json.dumps({"model": model, "stream": True}).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+    error = ""
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            _PULL_RESP[0] = resp
+            for raw in resp:
+                with _PULL_LOCK:
+                    if _PULL["cancel"]:
+                        break
+                try:
+                    line = json.loads(raw.decode("utf-8", "replace"))
+                except ValueError:
+                    continue
+                if line.get("error"):
+                    error = str(line["error"])[:300]
+                    break
+                with _PULL_LOCK:
+                    _PULL["status"] = str(line.get("status", ""))[:80]
+                    if line.get("total"):
+                        _PULL["total"], _PULL["done"] = int(line["total"]), int(line.get("completed", 0))
+                        _PULL["pct"] = min(100.0, 100.0 * _PULL["done"] / max(_PULL["total"], 1))
+    except urllib.error.HTTPError as exc:
+        error = "Ollama a répondu une erreur (%d)." % exc.code
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        error = "Ollama ne répond pas (est-il lancé ?)."
+    _PULL_RESP[0] = None
+    with _PULL_LOCK:
+        cancelled = _PULL["cancel"]
+    if cancelled:
+        state, msg = "annule", "Téléchargement annulé."
+    elif error:
+        if "not found" in error.lower() or "file does not exist" in error.lower():
+            error = "ce modèle n'existe pas dans la bibliothèque d'Ollama (" + error[:120] + ")."
+        elif "newer version" in error.lower() or "412" in error:
+            error = "ton Ollama est trop ancien pour ce modèle : mets-le à jour (version 0.12.7 ou plus), puis recommence."
+        state, msg = "echec", error
+    else:
+        ok, _m = vision_status(5)                       # rien n'est annoncé sans relecture : le modèle doit figurer dans la liste d'Ollama
+        state, msg = ("termine", "✓ Modèle de vision « %s » installé (relu dans la liste d'Ollama)." % model) if ok else ("echec", "Le téléchargement s'est terminé mais « %s » n'apparaît pas dans la liste d'Ollama : rien n'est garanti." % model)
+    with _PULL_LOCK:
+        _PULL.update(state=state, error=msg if state != "termine" else "", status=msg)
+
+
+def pull_start(model):
+    """Lance le téléchargement dans un fil. -> (ok, message)."""
+    with _PULL_LOCK:
+        if _PULL["state"] == "running":
+            return False, "Un téléchargement est déjà en cours."
+        _PULL.update(state="running", pct=0.0, done=0, total=0, status="démarrage", error="", model=model, cancel=False)
+    threading.Thread(target=_pull_worker, args=(model,), daemon=True).start()
+    return True, "Téléchargement lancé."
+
+
+def pull_state():
+    with _PULL_LOCK:
+        return dict(_PULL)
+
+
+def queue_check(params):
+    model = str((params or {}).get("model") or "")
+    return (True, "") if VISION_NAME.match(model) else (False, "Nom de modèle invalide.")
+
+
+def queue_run(ctx, params):
+    _CTX[0] = ctx
+    ok, msg = pull_start(str(params.get("model") or vision_model()))
+    return ("ok", msg) if ok else ("occupe", msg)
+
+
+def queue_poll(ctx):
+    st = pull_state()
+    if st["state"] == "running":
+        size = (" (%s sur %s)" % (_fmt_gb(st["done"]), _fmt_gb(st["total"]))) if st["total"] else ""
+        return {"etat": "en_cours", "message": "Téléchargement de « %s » : %d %%%s." % (st["model"], int(st["pct"]), size)}
+    if st["state"] == "termine":
+        return {"etat": "termine", "message": st["status"]}
+    if st["state"] == "annule":
+        return {"etat": "annule", "message": st["status"]}
+    return {"etat": "echec", "message": st["error"] or st["status"] or "Le téléchargement a échoué."}
+
+
+def queue_cancel(ctx):
+    with _PULL_LOCK:
+        if _PULL["state"] != "running":
+            return False
+        _PULL["cancel"] = True
+    resp = _PULL_RESP[0]
+    if resp is not None:                                 # réveille la lecture en attente : sans cela l'annulation ne serait vue qu'à la prochaine ligne de progression
+        try:
+            resp.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+        except Exception:
+            try:
+                resp.close()
+            except Exception:
+                pass
+    return True
+
+
+_VIS = r"(?:modele (?:de )?vision|modele de lecture (?:des )?images|modele qui (?:lit|voit|comprend|regarde) les images|lecture (?:des )?images|vision)"
+_R_INSTALL = re.compile(r"^(?:jarvis )?(?:(?:peux|pourrais|pouvez|pourriez) (?:tu|vous) |(?:j aimerais|je voudrais|je veux|il faut|on doit|tu dois)(?: que)?(?: tu| vous)? )?(?:install\w*|telecharg\w*|ajout\w*|activ\w*|mett?\w*)(?: moi)? "
+                        r"(?:le |un |ton |la |les )?" + _VIS + r"(?: pour les images)?\s*s?\s*[.!?]*$")
+_R_STATUS = re.compile(r"^(?:jarvis )?(?:est ce que )?(?:tu |vous )?(?:(?:peux|sais|arrives?|pouvez|savez|arrivez)(?: tu| vous)?(?: a)? (?:lire|voir|regarder|comprendre|analyser) (?:les |mes |des )?images?"
+                       r"|(?:le |ton )?modele (?:de )?vision (?:est(?: il| elle)? )?(?:installe|present|pret|actif)(?: ou pas)?|(?:la )?vision (?:est(?: elle)? )?(?:installee|prete|active)|quel modele (?:de )?vision(?: utilises?(?: tu)?)?)\s*[.!?]*$")
+_R_CHOOSE = re.compile(r"^(?:jarvis )?(?:utilise|prends|prend|choisis|passe(?: sur)?|mets)(?: moi)? (?:le |ton )?modele (?:de )?vision (?:en |sur |a |avec )?(?P<m>[a-z0-9][a-z0-9._/:-]{1,60})\s*[.!?]*$")
+
+
+def _fold_chat(message, keep_dash=False):
+    s = unicodedata.normalize("NFKD", str(message or "").replace("’", "'").lower())
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    s = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9.:/_ '-]+", " ", s)).strip().replace("'", " ")
+    return s if keep_dash else s.replace("-", " ")
+
+
+def chat(ctx, cid, message):
+    """« installe le modèle de vision » (récap, OK, téléchargement par Jarvis), « peux-tu lire les images ? », « utilise le modèle de vision qwen3-vl:8b »."""
+    _CTX[0] = ctx
+    f = _fold_chat(message)
+    if not f or len(f) > 160:
+        return None
+    model = vision_model()
+    m = _R_CHOOSE.match(_fold_chat(message, True))
+    if m:
+        try:
+            name = set_vision_model(m.group("m"))
+        except DocError as exc:
+            return {"reply": str(exc)}
+        ok, msg = vision_status(3)
+        extra = " Il est déjà installé." if ok else (" Il n'est pas encore installé : dis « installe le modèle de vision »." if ok is False else " (Ollama ne répond pas : je ne peux pas vérifier s'il est installé.)")
+        return {"reply": "✓ Modèle de vision : « %s » (réglage relu).%s" % (name, extra)}
+    if _R_STATUS.match(f):
+        ok, msg = vision_status(3)
+        if ok:
+            return {"reply": "Oui : %s Glisse une image dans le chat (ou colle-la avec Ctrl+V) et pose ta question. La description peut contenir des erreurs : c'est un petit modèle local." % msg}
+        return {"reply": ("Non, pas encore : " if ok is False else "Je ne peux pas le vérifier : ") + msg}
+    if _R_INSTALL.match(f):
+        ok, msg = vision_status(3)
+        if ok:
+            return {"reply": "Le modèle de vision « %s » est déjà installé (relu dans la liste d'Ollama). Glisse une image dans le chat." % model}
+        if ok is None:
+            return {"reply": "Je ne peux pas télécharger le modèle : " + msg + " Lance Ollama puis redis-moi « installe le modèle de vision »."}
+        size = VISION_SIZES_GB.get(model)
+        recap = ("J'ai compris : télécharger le modèle de vision « %s »%s depuis la bibliothèque d'Ollama, sur ton ordinateur.\n"
+                 "• Il ne sert qu'à lire tes images ; rien n'est envoyé ailleurs.\n• Il faut un Ollama récent (version 0.12.7 ou plus) et de la place sur le disque d'Ollama.\n"
+                 "• Je suis la progression dans « Tâches en cours » et je relis la liste d'Ollama à la fin avant de te dire que c'est prêt." % (model, (" (environ %s Go)" % str(size).replace(".", ",")) if size else ""))
+        return {"reply": recap, "tache": {"titre": ("🖼 Modèle de vision " + model)[:60], "resume": recap, "params": {"model": model}, "champs": {}}}
+    return None
+
+
 # ---------------------------------------------------------------------------------------------- contrat du module
 def init(ctx):
     _CTX[0] = ctx
 
 
 def busy():
-    return False
+    return pull_state()["state"] == "running"
 
 
 def _json_body(body):
@@ -553,12 +868,38 @@ def handle(method, sub, query, body, ctx):
         if card is None:
             return 404, {"error": "Fichier introuvable."}, None
         return 200, {"id": card["id"], "name": card["name"], "text": card.get("text", "")[:60000], "chars": card.get("chars", 0)}, None
+    if method == "GET" and sub == "/vision":
+        _CTX[0] = ctx or _CTX[0]
+        ok, msg = vision_status(3)
+        st = pull_state()
+        return 200, {"model": vision_model(), "installed": ok, "message": msg, "size_gb": VISION_SIZES_GB.get(vision_model()),
+                     "pull": {k: st[k] for k in ("state", "pct", "done", "total", "status", "error", "model")}}, None
+    if method == "POST" and sub == "/vision/pull":
+        _CTX[0] = ctx or _CTX[0]
+        ok, msg = vision_status(3)
+        if ok:
+            return 200, {"ok": True, "message": "Déjà installé."}, None
+        if ok is None:
+            return 409, {"error": msg}, None
+        started, why = pull_start(vision_model())
+        return (200, {"ok": True, "message": why}, None) if started else (409, {"error": why}, None)
+    if method == "POST" and sub == "/vision/cancel":
+        return 200, {"ok": queue_cancel(ctx)}, None
+    if method == "POST" and sub == "/vision/model":
+        data = _json_body(body)
+        if data is None:
+            return 400, {"error": "Corps JSON invalide."}, None
+        try:
+            return 200, {"ok": True, "model": set_vision_model(str(data.get("model", "")))}, None
+        except DocError as exc:
+            return 400, {"error": str(exc)}, None
     if method == "POST" and sub == "/upload":
         name = (query.get("name") or ["fichier"])[0]
         try:
             cid = int((query.get("cid") or ["0"])[0])
         except ValueError:
             cid = 0
+        _CTX[0] = ctx or _CTX[0]
         try:
             return 200, {"ok": True, "attachment": save_attachment(name, body or b"", cid)}, None
         except DocError as exc:
@@ -594,6 +935,7 @@ def self_test():
         raise AssertionError("ancien format accepté")
     except DocError:
         pass
+    assert VISION_NAME.match(DEFAULT_VISION_MODEL) and not VISION_NAME.match("../x") and _R_INSTALL.match("installe le modele de vision")
 
 
 # ---------------------------------------------------------------------------------------------- page du module
@@ -606,6 +948,13 @@ def body_html():
   <div id="docStatus" class="panel-status"></div>
   <div id="docList" class="voice-list"><div class="tiny-note">Chargement…</div></div>
   <div id="docView" class="voice-item hidden" style="margin-top:8px"><strong id="docViewName"></strong><pre id="docViewText" style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px;margin:6px 0 0"></pre></div>
+ </section>
+ <section class="panel-card" style="margin-top:10px">
+  <h3>🖼 Vision (images)</h3>
+  <p class="tiny-note" style="margin:0 0 8px">Pour lire une image, Jarvis utilise un petit modèle de vision installé sur ton ordinateur (via Ollama). Rien n'est envoyé sur Internet, sauf le téléchargement du modèle lui-même, une seule fois, quand tu le demandes.</p>
+  <div id="visState" class="panel-status">Vérification…</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="visModel" type="text" maxlength="60" style="flex:1;min-width:160px" placeholder="qwen3-vl:4b"><button class="iconbtn" id="visSet" type="button">Choisir ce modèle</button><button class="iconbtn" id="visPull" type="button">⬇ Télécharger le modèle</button><button class="iconbtn hidden" id="visCancel" type="button">✕ Annuler</button></div>
+  <div class="tiny-note" style="margin-top:6px">Tailles : qwen3-vl:2b ≈ 1,9 Go · qwen3-vl:4b ≈ 3,3 Go · qwen3-vl:8b ≈ 6,1 Go. Ollama 0.12.7 ou plus est nécessaire.</div>
  </section>"""
 
 
@@ -627,7 +976,17 @@ document.getElementById('docSearchBtn').addEventListener('click',async()=>{const
  try{const r=await fetch(BASE+'/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q})});const d=await r.json();const box=document.getElementById('docList');box.replaceChildren();
   if(!(d.results||[]).length){box.append(el('div','tiny-note','Rien trouvé pour « '+q+' » dans les fichiers joints.'));return}
   d.results.forEach(x=>{const row=el('div','voice-item');row.append(el('strong','',x.name));row.append(el('div','tiny-note','… '+x.snippet+' …'));box.append(row)});setPanelStatus('docStatus',d.results.length+' fichier(s) contiennent ces mots.')}catch(e){setPanelStatus('docStatus','Erreur : '+e.message,true)}});
+let visTimer=null;
+async function visRefresh(){try{const r=await fetch(BASE+'/vision');const d=await r.json();const st=document.getElementById('visState'),p=d.pull||{};
+ document.getElementById('visModel').value=document.getElementById('visModel').value||d.model;
+ let t=d.message||'';if(p.state==='running')t='⬇ Téléchargement de « '+p.model+' » : '+Math.round(p.pct)+' %';else if(p.state==='echec')t='⚠ '+(p.error||'Le téléchargement a échoué.');else if(p.state==='termine')t=p.status;
+ st.textContent=t;document.getElementById('visPull').disabled=p.state==='running'||d.installed===true;document.getElementById('visCancel').classList.toggle('hidden',p.state!=='running');
+ if(p.state==='running'){if(!visTimer)visTimer=setInterval(visRefresh,1500)}else if(visTimer){clearInterval(visTimer);visTimer=null}}catch(e){document.getElementById('visState').textContent='État indisponible : '+e.message}}
+async function visPost(path,obj){const r=await fetch(BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj||{})});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Échec');return d}
+document.getElementById('visPull').addEventListener('click',async()=>{try{await visPost('/vision/pull');visRefresh()}catch(e){setPanelStatus('docStatus','Erreur : '+e.message,true)}});
+document.getElementById('visCancel').addEventListener('click',async()=>{try{await visPost('/vision/cancel');visRefresh()}catch(e){}});
+document.getElementById('visSet').addEventListener('click',async()=>{try{const d=await visPost('/vision/model',{model:document.getElementById('visModel').value.trim()});setPanelStatus('docStatus','✓ Modèle de vision : '+d.model);visRefresh()}catch(e){setPanelStatus('docStatus','Erreur : '+e.message,true)}});
 window.JarvisModules=window.JarvisModules||{};
-window.JarvisModules.documents={onOpen:refresh};
+window.JarvisModules.documents={onOpen:()=>{refresh();visRefresh()}};
 })();
 """
