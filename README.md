@@ -11,7 +11,7 @@ you can inspect and a confirmation before anything risky.
 
 * **Chat and voice.** Local web interface on `127.0.0.1:8765`, language model served by [Ollama](https://ollama.com) (`qwen3:8b` by default),
   dictation with faster-whisper, replies read aloud. A French "dictation-tolerant" layer understands homophones, conjugations and
-  several orders in one sentence (covered by about 1,600 automated tests).
+  several orders in one sentence (covered by about 1,700 automated tests).
 * **Modules**, each one a single file in `modules/`, all commandable from the chat:
   * **Windows assistant** and **Screen**: find files in folders you allowed, tidy up, read and drive windows (place side by side, volume, control panels).
   * **Files**: sort a folder by type (with an undo), look for files by name.

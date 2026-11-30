@@ -11,7 +11,7 @@ vérifiables et une confirmation avant tout geste risqué.
 
 * **Chat et voix.** Interface web locale sur `127.0.0.1:8765`, modèle de langage servi par [Ollama](https://ollama.com) (`qwen3:8b` par défaut),
   dictée avec faster-whisper, réponses lues à voix haute. Une couche de compréhension du français dicté (homophones, conjugaisons, plusieurs ordres dans une phrase)
-  est couverte par environ 1 600 tests automatiques.
+  est couverte par environ 1 700 tests automatiques.
 * **Modules**, chacun étant un seul fichier de `modules/`, tous commandables depuis le chat :
   * **Assistant Windows** et **Écran** : trouver des fichiers dans les dossiers autorisés, ranger, lire et piloter des fenêtres (côte à côte, volume, panneaux de configuration).
   * **Fichiers** : ranger un dossier par type (avec annulation), chercher des fichiers par nom.

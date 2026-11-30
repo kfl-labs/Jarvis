@@ -34,7 +34,7 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "carte", "name": "Carte", "icon": "🗺️", "version": "0.3.0", "title": "Carte de l'ordinateur — retrouver un dossier, doublons",
+MODULE = {"id": "carte", "name": "Carte", "icon": "🗺️", "version": "0.3.1", "title": "Carte de l'ordinateur — retrouver un dossier, doublons",
           "chat_first": r"\b(?:cartograph\w*|ma carte|la carte|mes disques|tous les disques|doublons?|en double|dossiers? (?:images?|photos?)|(?:ou est|ou sont|ou se trouve) (?:mon|ma|mes|le|la|les) dossier)\b"}
 
 PENDING_TTL = 600
@@ -1872,6 +1872,9 @@ _R_J_SHOWMAP = re.compile(r"\b(?:montre|montres|montrer|affiche|afficher|donne|d
 
 _R_LIST_WORDS = re.compile(r"\b(?:(?:la|ma|ta|cette|une|notre) liste(?: des doublons| de doublons| des groupes)?|(?:le|ce|mon|ton|notre) rapport(?: des doublons| de doublons)?|les groupes(?: de doublons)?|(?:les )?doublons trouves)\b")
 _R_LIST_VERB = re.compile(r"\b(?:montre\w*|affiche\w*|donne\w*|fais|fait|refais|redonne\w*|rappelle\w*|redis|ressors|ressort\w*|lis|liste|voir|resume\w*|retrouve\w*|recharge\w*|reaffiche\w*|ou est|c est quoi|ou sont|revenir a|retour a|reviens a)\b")
+# V8.73 : « la liste D'APPLICATIONS installées », « ma liste DE MES fichiers récents »… : un complément qui nomme autre chose que les doublons = une autre liste
+# (avant : tout « la liste » + « donne-moi » ressortait le dernier rapport de doublons, même pour une liste d'applications).
+_R_LIST_COMPLEMENT = re.compile(r"\b(?:liste|listes|rapport|rapports)\s+(?:des?|du|d)\s+(?!doublons?\b|groupes?\b|ce rapport\b|resultats? (?:de|des) doublons|copies\b)\w+")
 _R_LIST_MORE = re.compile(r"^(?:oui |et |ok )*(?:(?:montre|affiche|donne|envoie)(?: moi)? )?(?:la suite|le reste|les suivants?|les groupes suivants?|la suite de la liste|la suite du rapport|encore)(?: s il te plait| stp| svp)?$")
 
 
@@ -1882,6 +1885,8 @@ def _report_chat(ctx, cid, raw, f):
         return _list_text(cid, lp["next"])
     dupword = "doublon" in f or "en double" in f
     if not dupword and _R_OTHER_SUBJECT.search(f):
+        return None
+    if not dupword and _R_LIST_COMPLEMENT.search(f):
         return None
     if not (_R_LIST_WORDS.search(f) and _R_LIST_VERB.search(f)):
         return None

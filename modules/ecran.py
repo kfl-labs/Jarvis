@@ -19,7 +19,7 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "ecran", "name": "Écran", "icon": "👁", "version": "0.9.2",
+MODULE = {"id": "ecran", "name": "Écran", "icon": "👁", "version": "0.9.4",
           "title": "Écran — ce que Jarvis voit", "chat_first": r"^(?:attends?|attendez|patiente\w*)\b.*\b(?:ouvre\w*|ouvert\w*|ouverture|lance\w*|affiche\w*|apparai\w+|ferme\w*|fermeture|disparai\w+|disparu|termine\w*)\b|\b(?:que|qu) (?:vois|voit) ?tu\b|\bce que tu vois\b|\bdecris (?:moi )?(?:l.?ecran|la fenetre|ce que tu vois)|\bregarde (?:l.?ecran|la fenetre)\b|\bquels? (?:boutons|champs|onglets|menus|liens)\b.*\bfenetre\b|\bdiagnosti(?:c|ques?) (?:de |d )?(?:l.?)?ecran\b|^(?:oui|ouais|ok|okay|non|annule|d accord|vas y|confirme|go)\b|^dans (?:le |la |l )?(?:champ|zone|barre|case)\b.*\b(?:tape|ecris|saisis|entre|remplis)\b|^(?:tapes? sur|clique|cliquer|clic|appuie sur (?!la touche)|appuyer sur (?!la touche)|coche|decoche)\b|^(?:tape|ecris|saisis|remplis|entre)\b.*\bdans (?:le |la |l )?(?:champ|zone|barre|case)\b|\brecherche (?:de |du |d )?(?:la )?(?:windows|barre des taches|menu demarrer)\b|^(?:jarvis )?(?:(?:peux|pourrais|pouvez) (?:tu|vous) )?(?:mets|met|mettre|place|places|placer|colle|colles|coller|positionne|positionnes|positionner|pousse|pousses|affiche|afficher|installe)\b.*\b(?:a|sur|vers) (?:la )?(?:moitie |partie |cote )?(?:de (?:l )?ecran )?(?:a )?(?:gauche|droite)\b|\bcote a cote\b|\b(?:barre des taches|zone de notifications?|icones? cachees?|systray)\b|\b(?:volume|luminosite|sourdine)\b|\b(?:mode|theme) (?:sombres?|clair(?:e|s|es)?|noir(?:e|s|es)?|dark|fonce(?:e|s|es)?|blanc(?:he)?|lumineu(?:x|se)|light)\b|\b(?:windows|le pc|l ordinateur) (?:en|au) (?:sombre|clair|claire)\b|^(?:jarvis )?(?:coupe|coupes|remets|reactive|baisse|monte|augmente|diminue) (?:le )?son\b|^(?:jarvis )?(?:un peu |beaucoup )?(?:plus|moins) fort\b|^(?:jarvis )?(?:mute|silence)\b"}
 
 _R_VOIR = r"\b(?:que|qu) (?:vois|voit) ?tu\b|\bce que tu vois\b|\bdecris (?:moi )?(?:l.?ecran|la fenetre|ce que tu vois)|\bregarde (?:l.?ecran|la fenetre)\b|\bquels? (?:boutons|champs|onglets|menus|liens)\b.*\bfenetre\b|\bdiagnosti(?:c|ques?) (?:de |d )?(?:l.?)?ecran\b"
@@ -329,10 +329,36 @@ def list_windows():
     return out
 
 
+_PLACE_NAMES = {"document": "documents", "documents": "documents", "image": "images", "images": "images", "photo": "images", "photos": "images", "bureau": "bureau",
+                "telechargement": "telechargements", "telechargements": "telechargements", "video": "videos", "videos": "videos", "musique": "musique", "musiques": "musique"}
+
+
+def _place_wanted(wanted):
+    """« mes documents » / « Images » / « le bureau » -> nom du dossier Windows (« documents »…), '' si ce n'est pas un dossier personnel."""
+    w = re.sub(r"^(?:(?:le|la|les|l|mon|ma|mes)\s+)+", "", _fold(wanted))
+    return _PLACE_NAMES[w] if w in ("documents", "images", "photos", "bureau", "telechargements", "videos", "musique") else ""
+
+
+def _place_of_window(x):
+    """Nom du dossier affiché par une fenêtre de l'Explorateur (« Documents : Explorateur de fichiers » -> « documents »), '' pour toute autre fenêtre."""
+    if not re.search(r"explorer", str(x.get("process", "")), re.I):
+        return ""
+    f = re.sub(r"\s+(?:explorateur de fichiers|file explorer|explorer)$", "", _fold(x.get("title", "")))
+    return re.sub(r"\s+et \d+ autres? onglets?$", "", f).strip()
+
+
 def _title_in(wins, wanted):
-    """Titre d'une fenêtre de la liste dont le nom contient les mots demandés (sans accents ni tirets), '' si aucune."""
+    """Titre d'une fenêtre de la liste dont le nom contient les mots demandés (sans accents ni tirets), '' si aucune.
+    V0.9.4 : un DOSSIER personnel (documents, images, bureau, téléchargements…) ne se trouve que dans une fenêtre de l'Explorateur de ce nom : le mot « documents » dans le titre
+    d'une page Web ou d'une autre application (« Les documents utiles… ») ne le désigne jamais."""
     w = _fold(wanted)
     if not w:
+        return ""
+    place = _place_wanted(wanted)
+    if place:
+        for x in wins:
+            if _place_of_window(x) == place:
+                return x["title"]
         return ""
     for x in wins:
         if w in _fold(x["title"]):
@@ -1694,6 +1720,16 @@ def _direct_app(app):
     return None
 
 
+# V0.9.1 : les dossiers personnels s'ouvrent DIRECTEMENT (le cœur de Jarvis connaît leur vrai emplacement, OneDrive compris) : jamais par la recherche Windows (qui tape le texte,
+# se referme et n'ouvre rien), et sans « oui » : ouvrir un dossier est sans conséquence.
+_USER_PLACES = ("documents", "document", "mes documents", "images", "image", "mes images", "photos", "mes photos", "bureau", "le bureau", "telechargements", "telechargement", "mes telechargements",
+                "videos", "video", "mes videos", "musique", "ma musique", "mes musiques")
+
+
+def _user_place(app):
+    return _fold(app) in _USER_PLACES
+
+
 def _direct_launch(cmd):
     if _DIRECT_HOOK[0] is not None:
         return _DIRECT_HOOK[0](cmd)
@@ -1730,6 +1766,24 @@ def _step_open(s, ctx, state):
         state["title"], state["app"] = title, app
         time.sleep(0 if _CHAIN_SYNC[0] else CHAIN_SETTLE)
         return True, "%s lancé directement, fenêtre « %s » vue (après %.0f s)" % (known[1][:1].upper() + known[1][1:], _short(title, 40), took)
+    opener = getattr(ctx, "open_place", None)
+    if callable(opener) and _user_place(app):                      # V0.9.1 : dossier personnel = ouverture directe, jamais la recherche Windows
+        try:
+            info = opener(app)
+        except Exception as exc:
+            return False, "je n'ai pas pu ouvrir le dossier « %s » : %s" % (_short(app, 30), exc)
+        if info:
+            try:
+                state_w, title, took = wait_for_window(app, "open", CHAIN_OPEN_WAIT, step=CHAIN_POLL, sleep=(lambda x: None) if _CHAIN_SYNC[0] else time.sleep)
+            except UiaError as exc:
+                return False, "je n'arrive pas à surveiller les fenêtres : %s" % exc
+            if state_w == "stop":
+                return False, "arrêt demandé pendant l'attente"
+            if state_w != "ok":
+                return False, "après %d s, la fenêtre du dossier « %s » n'est pas apparue (je l'ai pourtant ouvert directement)" % (round(took), _short(app, 30))
+            state["title"], state["app"] = title, app
+            time.sleep(0 if _CHAIN_SYNC[0] else CHAIN_SETTLE)
+            return True, "dossier ouvert directement, fenêtre « %s » vue (après %.0f s)" % (_short(title, 40), took)
     try:
         d1 = _run_ws("type", app)
     except UiaError as exc:
@@ -2024,7 +2078,7 @@ def _calc_direct_reply(ctx, step, message):
 _HARMLESS_KINDS = ("wm", "wait", "read")
 
 
-def _chain_harmless(steps):
+def _chain_harmless(steps, ctx=None):
     """True si toutes les étapes sont sans gravité (voir _chain_chat). Une étape devinée (mot mal entendu) ou un nom d'application inconnu ne l'est jamais."""
     for s in steps:
         if s.get("guess"):
@@ -2033,6 +2087,8 @@ def _chain_harmless(steps):
         if k in _HARMLESS_KINDS:
             continue
         if k == "open" and _direct_app(s.get("app", "")):
+            continue
+        if k == "open" and callable(getattr(ctx, "open_place", None)) and _user_place(s.get("app", "")):
             continue
         if k == "set" and not _set_needs_ok(s):
             continue
@@ -2054,7 +2110,7 @@ def _chain_chat(ctx, cid, message):
     if _CHAIN_RUN.get(cid):
         return "Un enchaînement est déjà en cours : dis « arrête tout » pour l'interrompre."
     a = {"op": "chain", "steps": steps, "window": "Enchaînement", "name": "enchaînement", "type": "", "nth": 0, "text": "", "risky": False, "t": time.time()}
-    if _chain_harmless(steps):
+    if _chain_harmless(steps, ctx):
         # V0.9.0 : ouvrir (applications connues), placer, mettre au premier plan, réduire / agrandir, volume modéré, lire : sans gravité et tout se défait -> pas de « oui ».
         # Le « oui » reste pour écrire, cliquer, calculer, la recherche Windows, un nom d'application deviné, et toute phrase DEVINÉE (mot mal entendu).
         head = "Compris en %d étapes : %s." % (len(steps), " ; ".join(_step_short(x) for x in steps))

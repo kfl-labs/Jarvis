@@ -167,8 +167,12 @@ class WindowsController:
             if not content or len(content)>2000:
                 return 'Texte vide ou trop long (2 000 caractères maximum).'
             matches=notepad_candidates(windows())
+            if not matches:
+                return ("Je n'écris nulle part : aucun Bloc-notes n'est ouvert. Dis « ouvre le Bloc-notes et écris : ton texte », "
+                        "ou ouvre-le d'abord. Rien n'a été écrit.")
             if len(matches)!=1:
-                return f'Écriture annulée : {len(matches)} fenêtre(s) Bloc-notes détectée(s).'
+                return (f'Écriture annulée : {len(matches)} fenêtres Bloc-notes sont ouvertes et je ne sais pas encore choisir. '
+                        'Ferme les doublons puis redis-le. Rien n\'a été écrit.')
             self.pending[cid]={'kind':'type','text':content,'hwnd':matches[0][0], 'title':matches[0][1],'created':time.monotonic()}
             return f'Je peux écrire {len(content)} caractères dans « {matches[0][1]} ». Confirme par « oui » ou « annule ».'
         # Activation must be explicit, not just presence of app name.

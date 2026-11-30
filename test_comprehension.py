@@ -636,6 +636,7 @@ class V813(unittest.TestCase):
         J._v83_activate_window = lambda h, t: (self.done.append((h, t)), "Fenêtre activée : " + t)[1]
         J.list_detected_apps = lambda: "LOGICIELS INSTALLÉS"
         J._V81_WINDOW_LISTS.clear()
+        J._V873_LAST.clear(); J._V873_PICK.clear(); J._V873_CLOSE.clear()          # V8.73 : l'état « dernière fenêtre citée » ne fuit pas d'un test à l'autre
         J._V81_PENDING_WINDOWS.clear()
         J._V887_WINDOWS_CONTROLLER = self.real.WindowsController()
 
@@ -720,6 +721,7 @@ class V814(unittest.TestCase):
         self.saved["_v82_window_intent"] = J._v82_window_intent
         J._v82_window_intent = lambda *a, **k: None  # jamais d'appel réel à Qwen dans les tests
         J._V81_WINDOW_LISTS.clear()
+        J._V873_LAST.clear(); J._V873_PICK.clear(); J._V873_CLOSE.clear()          # V8.73 : l'état « dernière fenêtre citée » ne fuit pas d'un test à l'autre
         J._V81_PENDING_WINDOWS.clear()
         J._V814_PENDING_MASS.clear()
         J._V887_WINDOWS_CONTROLLER = _Controller()
@@ -868,6 +870,7 @@ class V815(unittest.TestCase):
         self.saved["_v82_window_intent"] = J._v82_window_intent
         J._v82_window_intent = lambda *a, **k: None  # jamais d'appel réel à Qwen dans les tests
         J._V81_WINDOW_LISTS.clear()
+        J._V873_LAST.clear(); J._V873_PICK.clear(); J._V873_CLOSE.clear()          # V8.73 : l'état « dernière fenêtre citée » ne fuit pas d'un test à l'autre
         J._V81_PENDING_WINDOWS.clear()
         J._V814_PENDING_MASS.clear()
         J._V887_WINDOWS_CONTROLLER = _Controller()
@@ -2332,7 +2335,7 @@ class V829(unittest.TestCase):
     def test_page_and_button(self):
         page = self.req("GET", "/")[1].decode()
         self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal XTTS — clonage sur demande", page)
-        self.assertIn("Module · V1.6.3", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
+        self.assertIn("Module · V1.7.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
 
     def test_core_page_has_no_dangling_references(self):
         import re as _re
@@ -2645,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.72.1")
+        self.assertEqual(J.VERSION, "8.73.4")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -4635,7 +4638,7 @@ class V837(unittest.TestCase):
         J._v818_record = lambda *a, **k: None
         J._v838_read_window_text = lambda h: self.text
         J._file_roots = lambda: {"documents": self.tmp}
-        J._V837_CLOSE.clear(); J._V884_NOTE_FILE.clear(); self.addCleanup(self.restore)
+        J._V837_CLOSE.clear(); J._V884_NOTE_FILE.clear(); J._V873_LAST.clear(); J._V873_PICK.clear(); J._V873_CLOSE.clear(); self.addCleanup(self.restore)
 
     def restore(self):
         (J._v81_windows, J._v837_close_window, J._v818_record, J._v838_read_window_text, J._file_roots) = self.saved
@@ -4727,7 +4730,8 @@ class V837(unittest.TestCase):
 
     def test_autres_logiciels_refus_honnete(self):
         r = self.say("ferme chrome")
-        self.assertEqual(self.closed, []); self.assertIn("Rien n'a été fermé", r)
+        self.assertEqual(len(self.closed), 1, "règle de l'utilisateur : n'importe quel logiciel se ferme tout de suite (sans confirmation) ; seule la fenêtre de Jarvis est protégée")
+        self.assertIn("est fermé", r); self.assertNotIn("Jarvis", self.closed[0][1])
 
     def test_fenetres_numerotees_inchangees(self):
         self.assertNotIn("est fermé", self.say("ferme la fenêtre 3") or "")
@@ -6457,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.72.1")
+        self.assertEqual(J.VERSION, "8.73.4")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6708,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.72.1")
+        self.assertEqual(J.VERSION, "8.73.4")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13624,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.72.1")
+        self.assertEqual(J.VERSION, "8.73.4")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -15237,7 +15241,7 @@ class V0400EcranRechercheWindows(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.2")
+            self.assertEqual(mod.MODULE["version"], "0.9.4")
             mod._WS_HOOK[0] = self.E._WS_HOOK[0]
             mod._PENDING.clear(); mod._WS_LAST.clear()
             J._v818_record = lambda *a, **k: None
@@ -15507,7 +15511,7 @@ class V0500EcranEnchainements(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.2")
+            self.assertEqual(mod.MODULE["version"], "0.9.4")
             D = _FakeDesktop(mod); mod._RUN_HOOK[0] = D.uia; mod._WS_HOOK[0] = D.ws; mod._CHAIN_SYNC[0] = True; mod.WAIT_STEP = 0.0
             mod._PENDING.clear(); mod._CHAIN_RUN.clear(); mod._CHAIN_STOP.clear()
             J._v818_record = lambda *a, **k: None
@@ -15700,7 +15704,7 @@ class V0510EcranFenetres(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.2")
+            self.assertEqual(mod.MODULE["version"], "0.9.4")
             mod._RUN_HOOK[0] = self.D.uia; mod._WS_HOOK[0] = self.D.ws; mod._CHAIN_SYNC[0] = True; mod.WAIT_STEP = 0.0
             calls = []
             mod._WM_HOOK[0] = lambda a, t: calls.append((a, t)) or {"ok": True, "action": a, "state": "normale", "verified": True, "rect": "0,0,960,1040", "work": "0,0,1920,1040"}
@@ -15961,7 +15965,7 @@ class V0600EcranReglages(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.2")
+            self.assertEqual(mod.MODULE["version"], "0.9.4")
             mod._SET_HOOK[0] = self.E._SET_HOOK[0]
             J._v818_record = lambda *a, **k: None
             cid = 4701
@@ -16088,7 +16092,7 @@ class V0700EcranBarreDesTaches(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.2")
+            self.assertEqual(mod.MODULE["version"], "0.9.4")
             mod._TB_HOOK[0] = self.E._TB_HOOK[0]
             J._v818_record = lambda *a, **k: None
             cid = 4801
@@ -16338,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.72.1")
+        self.assertEqual(J.VERSION, "8.73.4")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16473,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.72.1"); self.assertEqual(self.E.MODULE["version"], "0.9.2")
+        self.assertEqual(J.VERSION, "8.73.4"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -17182,7 +17186,7 @@ class V08660RoutageEtPages(unittest.TestCase):
     # ---- routage du chat
     def test_01_les_modules_sont_charges(self):
         self.assertEqual({k: v["state"] for k, v in J._MODULES.items()}, {"ecran": "ok", "fichiers": "ok", "atelier_coupe": "ok", "studio_audio": "ok", "studio_vocal": "ok"})
-        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.2", "studio_audio": "1.5.2", "studio_vocal": "1.6.3"})
+        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.3", "studio_audio": "1.5.3", "studio_vocal": "1.7.0"})
 
     def test_02_chaque_phrase_va_au_bon_module(self):
         A = self.A
@@ -17249,7 +17253,7 @@ class V08660RoutageEtPages(unittest.TestCase):
             self.assertTrue(page.is_visible('[data-mod="%s"]' % mid), mid)
         page.click("#modulesPanelButton"); page.wait_for_selector("#modulesGrid .voice-item")
         self.assertEqual(page.eval_on_selector_all("#modulesGrid [data-card]", "els=>els.map(e=>e.getAttribute('data-card'))"), ["atelier_coupe", "ecran", "fichiers", "studio_audio", "studio_vocal"])
-        self.assertIn("V1.5.2 · ● Prêt", page.inner_text('[data-card="studio_audio"]'))
+        self.assertIn("V1.5.3 · ● Prêt", page.inner_text('[data-card="studio_audio"]'))
         page.fill("#modulesSearch", "silences"); self.assertEqual(page.eval_on_selector_all("#modulesGrid [data-card]", "els=>els.map(e=>e.getAttribute('data-card'))"), ["atelier_coupe"])
         page.fill("#modulesSearch", "zzzz"); self.assertIn("Aucun module ne correspond", page.inner_text("#modulesGrid"))
         page.fill("#modulesSearch", "")
@@ -19199,7 +19203,7 @@ class V0870RetoursDu21Midi(unittest.TestCase):
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: d)["language"], "auto")
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: {"language": "fr"}.get(k, d))["language"], "fr", "le choix explicite reste possible")
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: {"language": ""}.get(k, d))["language"], "auto")
-        self.assertEqual(A.MODULE["version"], "1.5.2")
+        self.assertEqual(A.MODULE["version"], "1.5.3")
         html = A.PAGE if hasattr(A, "PAGE") else open(A.__file__, encoding="utf-8").read()
         self.assertRegex(html, r'<select id="audioTrLang"><option value="auto" selected>')
         for lang in ("fr", "en", "es", "de", "it", "pt", "nl"):
@@ -20718,7 +20722,7 @@ class V0871Carte(unittest.TestCase):
 
     def test_71_le_module_est_accepte_par_le_chargeur_et_son_auto_test_passe(self):
         entry = J._module_install("carte", self.CARTE)
-        self.assertEqual(entry["state"], "ok", entry["error"]); self.assertEqual(entry["version"], "0.3.0"); self.assertEqual(entry["icon"], "🗺️")
+        self.assertEqual(entry["state"], "ok", entry["error"]); self.assertEqual(entry["version"], "0.3.1"); self.assertEqual(entry["icon"], "🗺️")
 
     # ---------------------------------------------------------------- 8b. Carte 0.2.0 : réponses vérifiées, disque de jeux, groupes de doublons, une copie à la Corbeille
     def games_drive(self):
@@ -21493,3 +21497,1016 @@ class V0872Desinstallation(unittest.TestCase):
         for readme in ("README.md", "README.fr.md"):
             self.assertIn("Desinstaller_Jarvis.bat", (root / readme).read_text(encoding="utf-8"), readme)
 
+
+
+# =====================================================================================================
+# V8.73 — fenêtres et applications : règle générale, enchaînements, fermeture, fichiers par leur nom, météo (suites), carte, modules, barre du haut, lecture / pause
+# =====================================================================================================
+class V0873FenetresGenerales(unittest.TestCase):
+    """Fausses fenêtres (aucun Windows) : le résolveur unique, la dernière cible, les enchaînements vérifiés, la fermeture générale."""
+
+    CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+    CHROMIUM = r"C:\Users\Alex\AppData\Local\ms-playwright\chromium-1181\chrome-win\chrome.exe"
+    ACROBAT = r"C:\Program Files\Adobe\Acrobat DC\Acrobat\Acrobat.exe"
+    PYTHON = r"C:\Python312\pythonw.exe"
+
+    def setUp(self):
+        self.W = [[101, "Gmail - Google Chrome", self.CHROME, False],
+                  [102, "Jarvis - Discussion locale - Google Chrome", self.CHROME, False],
+                  [103, "Sans titre - Bloc-notes", r"C:\Windows\System32\notepad.exe", False]]
+        self.log = []
+        J._V873_LAST.clear(); J._V873_PICK.clear(); J._V873_CLOSE.clear()
+        W, log = self.W, self.log
+
+        def winop(h, op):
+            log.append((op, h))
+            for w in W:
+                if w[0] == h and op in ("minimize", "restore"):
+                    w[3] = (op == "minimize")
+            return True
+
+        def closew(h, t):
+            log.append(("close", h)); W[:] = [w for w in W if w[0] != h]
+            return "« " + t + " » est fermé."
+
+        def opener(cid, raw):
+            low = raw.lower()
+            if "calcul" in low:
+                W.insert(0, [201, "Calculatrice", r"C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_11\CalculatorApp.exe", False]); return "Calculatrice ouverte."
+            if "chromium" in low:
+                W.insert(0, [202, "New Tab - Google Chrome for Testing", self.CHROMIUM, False]); return "Chromium ouvert."
+            if "acrobat" in low:
+                W.insert(0, [203, "facture.pdf - Adobe Acrobat Reader", self.ACROBAT, False]); return "J'ai demandé à Windows d'ouvrir Acrobat."
+            if "fantome" in low:
+                return "Je ne trouve pas cette application."
+            return None
+
+        patches = [unittest.mock.patch.object(J, "_v81_windows", lambda: [(w[0], w[1]) for w in W]),
+                   unittest.mock.patch.object(J, "_v815_states", lambda ws: {w[0]: (w[3], False) for w in W}),
+                   unittest.mock.patch.object(J, "_v83_activate_window", lambda h, t: (log.append(("front", h)) or "Fenêtre restaurée et activée (vérifiée) : " + t)),
+                   unittest.mock.patch.object(J, "_v815_window_op", winop),
+                   unittest.mock.patch.object(J, "_v837_close_window", closew),
+                   unittest.mock.patch.object(J, "read_app_registry", lambda: {}),
+                   unittest.mock.patch.dict(J._V873_HOOKS, {"exe": lambda h: {w[0]: w[2] for w in W}.get(h, ""), "open": opener, "wait": 0.5, "settle": 0})]
+        for p in patches:
+            p.start(); self.addCleanup(p.stop)
+
+    def say(self, message, cid=5):
+        return J._v873_chat(cid, message)
+
+    def test_01_ouvre_et_mets_au_premier_plan_calculatrice_et_chromium(self):
+        for message, hwnd in (("Ouvre la calculatrice et mets-la au premier plan.", 201), ("Ouvre Chromium et mets-le au premier plan.", 202)):
+            self.log.clear()
+            out = self.say(message)
+            self.assertIn("✔ Étape 1/2", out); self.assertIn("✔ Étape 2/2", out); self.assertIn("(vérifiée)", out)
+            self.assertEqual(self.log, [("front", hwnd)], message)
+
+    def test_02_chromium_se_retrouve_par_son_programme_pas_par_son_titre(self):
+        self.assertIsNone(self.say("Mets Chromium au premier plan"), "Chromium n'est pas ouvert : ma couche ne devine rien")
+        self.assertEqual(self.log, [])
+        self.W.insert(0, [202, "New Tab - Google Chrome for Testing", self.CHROMIUM, False])
+        out = self.say("Mets Chromium au premier plan")
+        self.assertIn("(vérifiée)", out); self.assertEqual(self.log, [("front", 202)])
+        # Chrome (le vrai) n'est jamais confondu avec Chromium, et la fenêtre de Jarvis n'est jamais visée
+        self.log.clear()
+        self.assertIsNone(self.say("Mets Chrome au premier plan"), "titre « Gmail - Google Chrome » : les anciens circuits savent le faire")
+        self.assertEqual(self.log, [])
+
+    def test_03_un_nom_inconnu_est_dit_et_rien_ne_suit(self):
+        out = self.say("Ouvre un truc fantome et mets-le au premier plan")
+        self.assertIn("✘ Étape 1/2", out); self.assertIn("Je m'arrête ici", out); self.assertEqual(self.log, [])
+        # un nom introuvable seul : le circuit habituel le dit (« Je ne trouve pas cette fenêtre… ») et propose la liste numérotée ; ma couche ne répond pas et ne bouge rien
+        self.assertIsNone(self.say("Mets Photoshop au premier plan")); self.assertIsNone(self.say("Maximise mes chances de réussir")); self.assertEqual(self.log, [])
+
+
+    def test_04_dernier_sujet_pronoms_et_la_page(self):
+        self.say("Ouvre Chromium et mets-le au premier plan"); self.log.clear()
+        self.assertIn("minimisée", self.say("Minimise-le")); self.assertEqual(self.log, [("minimize", 202)])
+        self.log.clear()
+        self.assertIn("restaurée", self.say("Restore la page.")); self.assertEqual(self.log, [("restore", 202)])
+        self.assertIn("Je ne sais pas de quelle fenêtre", self.say("Mets-le au premier plan", cid=99))      # aucune cible connue : dit, ne devine pas
+        self.assertEqual(self.log[-1], ("restore", 202))
+
+    def test_05_restaure_sans_cible_prend_la_seule_minimisee(self):
+        self.W[0][3] = True
+        out = self.say("Restore la page.", cid=77)
+        self.assertEqual(self.log, [("restore", 101)]); self.assertIn("restaurée", out)
+        self.log.clear(); self.W[0][3] = False
+        self.assertIn("Aucune fenêtre n'est minimisée", self.say("Restore la page.", cid=78))
+        self.W[0][3] = True; self.W[2][3] = True
+        out = self.say("Restore la page.", cid=79)
+        self.assertIn("Plusieurs fenêtres sont minimisées", out); self.assertEqual(self.log, [])
+        self.assertIn("restaurée", self.say("2", cid=79)); self.assertEqual(self.log, [("restore", 103)])
+
+    def test_06_fermer_nimporte_quelle_application_tout_de_suite(self):
+        # règle de l'utilisateur : fermer un logiciel est sans conséquence tant qu'il ne pose pas de question : AUCUNE confirmation, quelle que soit l'application
+        self.W.append([104, "facture.pdf - Adobe Acrobat Reader", self.ACROBAT, False])
+        out = self.say("Ferme Acrobat")
+        self.assertEqual(self.log, [("close", 104)]); self.assertIn("est fermé", out); self.assertNotIn("oui", out.lower().replace("ouvert", ""))
+        self.W.append([105, "doc.pdf - Adobe Acrobat Reader", self.ACROBAT, False]); self.log.clear()
+        self.assertIn("est fermé", self.say("Ferme Acrobat")); self.assertEqual(self.log, [("close", 105)])
+        # un dossier se ferme de la même façon, par son nom, et un fichier par son nom
+        self.W.append([106, "Documents", r"C:\\Windows\\explorer.exe", False]); self.log.clear()
+        self.assertIn("est fermé", self.say("Ferme le dossier Documents.")); self.assertEqual(self.log, [("close", 106)])
+        self.W.append([107, "rapport.pdf - Adobe Acrobat Reader", self.ACROBAT, False]); self.log.clear()
+        self.assertIn("est fermé", self.say("Ferme rapport.pdf")); self.assertEqual(self.log, [("close", 107)])
+
+    def test_07_jamais_jarvis_ni_python(self):
+        self.assertIsNone(self.say("Ferme Jarvis"))                                       # le circuit habituel s'en occupe
+        self.W.append([106, "Console", self.PYTHON, False])
+        out = self.say("Ferme la console")
+        self.assertEqual(self.log, []); self.assertTrue("Jarvis" in out or "ferme" in out.lower())
+        J._V81_WINDOW_LISTS[5] = [(w[0], w[1]) for w in self.W]
+        self.assertIn("Je ne ferme jamais la fenêtre de Jarvis", self.say("Ferme la fenêtre 2"))
+        self.assertIn("ne ferme pas", self.say("Ferme la fenêtre 4").lower()); self.assertEqual(self.log, [])
+        self.assertIn("Numéro invalide", self.say("Ferme la fenêtre 9"))
+
+    def test_08_fermer_par_numero_sans_confirmation(self):
+        self.W.append([104, "facture.pdf - Adobe Acrobat Reader", self.ACROBAT, False])
+        J._V81_WINDOW_LISTS[5] = [(w[0], w[1]) for w in self.W]
+        self.assertIn("est fermé", self.say("Ferme la fenêtre 4")); self.assertEqual(self.log, [("close", 104)])
+
+    def test_09_les_anciens_circuits_gardent_ce_quils_savent(self):
+        for message in ("Mets la fenêtre numéro 5 au premier plan", "Ouvre le Bloc-notes", "Ouvre la calculatrice et le Bloc-notes côte à côte", "Ouvre le Bloc-notes et écris bonjour",
+                        "Mets toutes les fenêtres au premier plan", "Mets le Bloc-notes au premier plan"):
+            self.assertIsNone(self.say(message), message)
+        self.assertEqual(self.log, [])
+
+
+class V0873FichiersParLeurNom(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_file_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        (self.tmp / "Documents").mkdir(); (self.tmp / "Bureau").mkdir()
+        (self.tmp / "Documents" / "Facture.pdf").write_bytes(b"x"); (self.tmp / "Bureau" / "facture.pdf").write_bytes(b"y")
+        (self.tmp / "Documents" / "notes.txt").write_text("a"); (self.tmp / "Documents" / "setup.exe").write_bytes(b"m")
+        self.opened = []
+        J._V873_FILES.clear()
+        for p in (unittest.mock.patch.object(J, "_file_roots", lambda: {"bureau": self.tmp / "Bureau", "documents": self.tmp / "Documents"}),
+                  unittest.mock.patch.dict(J._V873_HOOKS, {"startfile": lambda p: (self.opened.append(p.name) or (True, [(9, p.stem + " - Visionneuse")]))})):
+            p.start(); self.addCleanup(p.stop)
+
+    def test_01_un_fichier_par_son_nom_et_son_extension(self):
+        out = J._v873_file_chat(1, "Ouvre notes.txt")
+        self.assertIn("✓ « notes.txt »", out); self.assertIn("fenêtre « notes - Visionneuse »", out); self.assertEqual(self.opened, ["notes.txt"])
+        self.assertIn("✓", J._v873_file_chat(1, "Ouvre le fichier facture.pdf sur mon bureau"))
+        self.assertEqual(self.opened[-1], "facture.pdf")
+
+    def test_02_plusieurs_fichiers_du_meme_nom_liste_numerotee(self):
+        out = J._v873_file_chat(2, "Ouvre le fichier facture.pdf")
+        self.assertIn("Plusieurs fichiers", out); self.assertEqual(self.opened, [])
+        self.assertIn("✓", J._v873_file_chat(2, "2")); self.assertEqual(len(self.opened), 1)
+
+    def test_03_jamais_un_programme_ni_un_nom_invente(self):
+        self.assertIn("Je n'ouvre pas", J._v873_file_chat(3, "Ouvre le fichier setup.exe")); self.assertEqual(self.opened, [])
+        out = J._v873_file_chat(3, "Ouvre le fichier inconnu.pdf")
+        self.assertIn("Je n'ai trouvé aucun fichier", out); self.assertEqual(self.opened, [])
+
+    def test_04_ce_qui_nest_pas_un_fichier_reste_aux_autres_circuits(self):
+        for message in ("Ouvre le Bloc-notes", "Ouvre le dernier fichier", "Ouvre le dossier images", "Ouvre ce fichier", "Ouvre le groupe 1"):
+            self.assertIsNone(J._v873_file_chat(4, message), message)
+
+
+class V0873MeteoSuitesEtModules(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+
+        def fake(target, day=0):
+            self.calls.append(((target or {}).get("name"), day))
+            return {"ville": (target or {}).get("name", "Niort"), "conditions": "nuageux", "minimum_aujourdhui_c": 3, "maximum_aujourdhui_c": 9,
+                    "probabilite_max_pluie_aujourdhui_pct": 20, "temperature_c": 5, "ressenti_c": 3, "vent_kmh": 10, "humidite_pct": 80, "heure_locale": "2026-11-26T11:00"}
+        for p in (unittest.mock.patch.object(J, "get_weather_for", fake), unittest.mock.patch.object(J, "get_home_weather", lambda day=0: fake(None, day)),
+                  unittest.mock.patch.object(J.CFG, "city", lambda: {"name": "Niort", "latitude": 46.3, "longitude": -0.46, "timezone": "auto"}),
+                  unittest.mock.patch.object(J.CFG, "geocode", lambda q: {"name": q.title(), "latitude": 46.5, "longitude": 0.3, "timezone": "auto", "admin": "Vienne", "country": "France"})):
+            p.start(); self.addCleanup(p.stop)
+
+    def ask(self, message, previous=()):
+        u = J.understand_dictation(message, list(previous))
+        self.assertEqual(u["kind"], "weather", message)
+        return J._v810_weather_reply(u.get("original"))
+
+    def test_01_quel_temps_demain_dans_tous_les_tours(self):
+        for message, expected in (("Il fera quel temps demain à Poitiers ?", ("Poitiers", 1)), ("Quel temps après-demain à Nantes ?", ("Nantes", 2)), ("Va-t-il pleuvoir demain ?", (None, 1)),
+                                  ("Quel temps fait-il demain ?", (None, 1))):
+            self.calls.clear(); self.ask(message); self.assertEqual(self.calls, [expected], message)
+        self.assertEqual(J.understand_dictation("Quel temps faut-il pour cuire des pâtes ?", [])["kind"], "unchanged")
+
+    def test_02_et_demain_et_a_poitiers_apres_une_question_meteo(self):
+        first = "Quel temps fait-il aujourd'hui ?"
+        self.calls.clear(); self.ask("Et demain ?", [first]); self.assertEqual(self.calls, [(None, 1)])
+        self.calls.clear(); self.ask("Et à Poitiers ?", [first, "Et demain ?"]); self.assertEqual(self.calls, [("Poitiers", 1)])
+        self.assertEqual(J.understand_dictation("Et demain ?", ["Bonjour Jarvis"])["kind"], "unchanged", "sans question météo avant, ce n'est pas la météo")
+        self.assertEqual(J.understand_dictation("Et demain ?", [])["kind"], "unchanged")
+
+    def test_02b_nouvelle_ville_remplace_l_ancienne_et_le_jour_est_garde(self):
+        # le vrai cas de Alex (27/11) : « Météo à Nantes » -> « et demain » -> « et à Poitiers » devenait la « ville » « poitiers meteo de nantes »
+        cases = (
+            (["Quelle est la météo à Nantes ?", "et demain"], "et a poitiers", ("Poitiers", 1)),
+            (["Météo de Nantes demain", "et demain"], "Et à Poitiers ?", ("Poitiers", 1)),
+            (["Météo à Nantes"], "et à La Rochelle", ("La Rochelle", 0)),
+            (["Quel temps fait-il à Orléans demain ?"], "et à Angers", ("Angers", 1)),
+            (["Quelle est la météo à Nantes ?", "et à Poitiers"], "et après-demain", ("Poitiers", 2)),
+            (["Donne-moi les prévisions météo pour Nantes"], "et pour Poitiers aussi", ("Poitiers", 0)),
+        )
+        for previous, message, expected in cases:
+            self.calls.clear(); out = self.ask(message, previous)
+            self.assertEqual(self.calls, [expected], message + " après " + str(previous))
+            self.assertNotIn("introuvable", out); self.assertNotIn("Je n'ai pas pu trouver", out)
+        # le jour seul : la ville de la question d'origine reste
+        self.calls.clear(); self.ask("et demain", ["Météo à Poitiers"]); self.assertEqual(self.calls, [("Poitiers", 1)])
+        # la phrase comprise est dite (comme pour les autres compléments)
+        reply = J._v810_handle_inner(1, "et a poitiers", ["Quelle est la météo à Nantes ?", "et demain"], lambda s: None)
+        self.assertIn("Compris : « Quelle est la météo à poitiers demain »", reply)
+
+    def test_03_liste_d_applications_nest_pas_le_rapport_de_doublons(self):
+        spec = importlib.util.spec_from_file_location("carte_v873", os.path.join(HERE, "modules", "carte.py"))
+        carte = importlib.util.module_from_spec(spec); spec.loader.exec_module(carte)
+        fold = lambda t: re.sub(r"\s+", " ", unicodedata.normalize("NFKD", t.lower()).encode("ascii", "ignore").decode().replace("'", " ").replace("-", " "))
+        for text in ("Donne-moi la liste d'applications installées", "Montre-moi ma liste de mes applications", "donne moi la liste des applications installées sur mon ordinateur"):
+            self.assertTrue(carte._R_LIST_COMPLEMENT.search(fold(text)), text)
+            self.assertIsNone(carte._report_chat(None, 1, text, fold(text)), text)
+        for text in ("Montre-moi la liste des doublons", "Montre-moi la liste", "Fais-moi le rapport", "la liste des groupes"):
+            self.assertFalse(carte._R_LIST_COMPLEMENT.search(fold(text)), text)
+
+    def test_04_jarvis_connait_ses_modules(self):
+        cards = {"modules": [{"id": "studio_photo", "name": "Studio photo", "available": True, "state": "ok", "description": "Génère des images avec l'IA, sur ta carte graphique."},
+                             {"id": "atelier_code", "name": "Atelier de code", "available": True, "state": "occupe", "description": "Écrit et teste un petit programme Python."},
+                             {"id": "mails", "name": "Mails", "available": False, "state": "erreur", "description": "x"}]}
+        with unittest.mock.patch.object(J, "modules_cards", lambda: cards):
+            prompt = J._v873_modules_prompt()
+            self.assertIn("Studio photo (prêt)", prompt); self.assertIn("Atelier de code (au travail)", prompt); self.assertNotIn("Mails", prompt)
+            self.assertIn("Oui : « Studio photo »", J._v873_modules_chat(1, "As-tu un module pour générer des images ?"))
+            self.assertIn("Non : aucun module installé", J._v873_modules_chat(1, "As-tu un module pour piloter un robot aspirateur ?"))
+            out = J._v873_modules_chat(1, "Programme-toi un module pour trier mes mails")
+            self.assertIn("je ne l'ai pas fait", out); self.assertIn("Atelier de code", out)
+            self.assertIsNone(J._v873_modules_chat(1, "Bonjour Jarvis"))
+        self.assertNotIn("Tu n'as pas accès à ComfyUI", J.SYSTEM_PROMPT)
+        self.assertIn("MODULES", J.SYSTEM_PROMPT)
+        with unittest.mock.patch.object(J, "modules_cards", lambda: cards), unittest.mock.patch.object(J.urllib.request, "urlopen", side_effect=RuntimeError("stop")):
+            try:
+                J.ollama_request([{"role": "user", "content": "salut"}])
+            except Exception:
+                pass
+
+
+class V0873PageBarreHauteEtLecture(unittest.TestCase):
+    """Vrai Chromium : la barre du haut ne coupe aucun nom, le Studio vocal a trois encarts, et la lecture d'un extrait a un bouton pause."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise unittest.SkipTest("Playwright absent")
+        import tempfile, http.server
+        cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_v873_"))
+        mods = cls.tmp / "modules"; mods.mkdir()
+        copy_isolated(os.path.join(HERE, "modules", "studio_vocal.py"), mods / "studio_vocal.py")
+        cls.saved = (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS)
+        J.MODULES_DIR = mods; J.DB_PATH = cls.tmp / "t.sqlite3"; J.init_db(); J.Handler.log_message = lambda self, *a, **k: None
+        J.modules_load_all()
+        cls.VM = J._MODULES["studio_vocal"]["mod"]
+        cls.VM.TTS_ROOT = cls.tmp; cls.VM.VOICE_PROFILES_ROOT = cls.tmp / "profils_voix"
+        cls.VM.TTS_TEMP = cls.tmp / "temp"; cls.VM.TTS_SAVED = cls.tmp / "sauvegardes"
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        port = cls.server.server_address[1]
+        J.ALLOWED_HOSTS = {"127.0.0.1:%d" % port}; J.ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % port}
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d/" % port
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        except Exception as exc:
+            cls.pw.stop(); raise unittest.SkipTest("Chromium ne démarre pas : " + str(exc))
+
+    @classmethod
+    def tearDownClass(cls):
+        for step in (lambda: cls.browser.close(), lambda: cls.pw.stop(), lambda: cls.server.shutdown(), lambda: cls.server.server_close()):
+            try: step()
+            except Exception: pass
+        (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS) = cls.saved
+        J._MODULES.clear(); shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        import wave, struct, math
+        shutil.rmtree(self.VM.VOICE_PROFILES_ROOT, ignore_errors=True)
+        folder = self.VM.VOICE_PROFILES_ROOT / "voix-test"; folder.mkdir(parents=True)
+        (folder / "profile.json").write_text(json.dumps({"name": "Voix test", "created_at": "2026-11-14"}), encoding="utf-8")
+        with wave.open(str(folder / "extrait_01.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            w.writeframes(struct.pack("<48000h", *[int(6000 * math.sin(2 * math.pi * 300 * k / 16000)) for k in range(48000)]))      # 3 s : le temps de cliquer pause
+        (folder / "extrait_02.wav").write_bytes(b"RIFF" + bytes([2]) * 3000)
+
+    def open_page(self, width=1366):
+        page = self.browser.new_page(viewport={"width": width, "height": 800}); self.addCleanup(page.close)
+        page.on("dialog", lambda d: d.accept())
+        page.goto(self.base); page.wait_for_selector("#messageInput")
+        return page
+
+    def test_01_barre_du_haut_aucun_nom_coupe(self):
+        names = ["Assistant fenêtres", "Atelier de code", "Atelier de coupe", "Carte", "Écran", "Fichiers", "Mails", "Navigateur", "Studio audio", "Studio photo", "Studio retouche", "Studio vocal"]
+        for width in (1920, 1366, 1100):
+            page = self.open_page(width)
+            page.evaluate("""(names)=>{const f=document.querySelector('.footerbuttons');const pill=f.querySelector('.model-pill');
+              names.forEach((n,i)=>{const b=document.createElement('button');b.className='iconbtn manage-voices';b.type='button';b.textContent='🧩 '+n;f.insertBefore(b,pill)})}""", names)
+            res = page.evaluate("""()=>{const t=document.querySelector('.topbar'),f=document.querySelector('.footerbuttons');const tr=t.getBoundingClientRect();
+              const cut=[...f.children].filter(e=>e.offsetParent!==null&&(e.scrollWidth>e.clientWidth+1||e.getBoundingClientRect().right>tr.right+1||e.getBoundingClientRect().left<tr.left-1)).map(e=>(e.textContent||e.id).trim());
+              return {cut,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,h:t.getBoundingClientRect().height}}""")
+            self.assertEqual(res["cut"], [], "largeur %d" % width); self.assertFalse(res["overflow"], "largeur %d" % width)
+            self.assertLess(res["h"], 220, "largeur %d" % width)
+
+    def test_02_studio_vocal_trois_encarts(self):
+        page = self.open_page()
+        page.click('[data-mod="studio_vocal"]'); page.wait_for_selector("#refsList .refs-row", timeout=8000)
+        cards = page.evaluate("""()=>[...document.querySelectorAll('#mod_modal_studio_vocal .voice-grid > .panel-card')].map(c=>c.querySelector('h3').textContent.trim())""")
+        self.assertEqual(cards, ["Créer un nouveau profil", "Mes profils de voix", "Modifier une voix existante"])
+        inside = page.evaluate("()=>document.getElementById('editVoiceCard').contains(document.getElementById('voiceProfilesList'))")
+        self.assertFalse(inside, "la liste des profils n'est pas dans l'encart de modification")
+        self.assertIn("Sélectionner un fichier", page.inner_text("#editVoiceCard")); self.assertIn("Ajouter un extrait", page.inner_text("#editVoiceCard"))
+        self.assertIn("1. extrait_01.wav", page.inner_text("#refsList"))
+
+    def test_03_lecture_avec_bouton_pause(self):
+        page = self.open_page()
+        page.click('[data-mod="studio_vocal"]'); page.wait_for_selector("#refsList .refs-row", timeout=8000)
+        btn = "#refsList .refs-row[data-file='extrait_01.wav'] .iconbtn >> nth=0"
+        page.click(btn)
+        page.wait_for_function("()=>/Pause/.test(document.querySelector(\"#refsList .refs-row[data-file='extrait_01.wav'] .iconbtn\").textContent)", timeout=6000)
+        page.click(btn)
+        page.wait_for_function("()=>/Reprendre/.test(document.querySelector(\"#refsList .refs-row[data-file='extrait_01.wav'] .iconbtn\").textContent)", timeout=6000)
+        page.click(btn)
+        page.wait_for_function("()=>/Pause/.test(document.querySelector(\"#refsList .refs-row[data-file='extrait_01.wav'] .iconbtn\").textContent)", timeout=6000)
+
+
+# =====================================================================================================
+# V8.73 — SUIVI DE CONVERSATION GÉNÉRAL : une demande sans précision tient compte de l'échange précédent (tous sujets), la dernière demande prime
+# =====================================================================================================
+class V0873SuiviDeConversation(unittest.TestCase):
+    WIN = r"C:\\Windows\\explorer.exe"
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_suivi_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.saved_db = J.DB_PATH
+        J.DB_PATH = self.tmp / "t.sqlite3"; J.init_db(); self.addCleanup(setattr, J, "DB_PATH", self.saved_db)
+        self.cid = self.new_conversation()
+        J._V873_LAST.clear(); J._V873_PICK.clear(); J._V873_CLOSE.clear(); J._V873_FILES.clear()
+        J._V815_PENDING_PICK.clear() if hasattr(J, "_V815_PENDING_PICK") else None
+        self.asked = []
+        J._V873_COMPLETE_HOOK[0] = None
+        self.addCleanup(lambda: J._V873_COMPLETE_HOOK.__setitem__(0, None))
+
+    def new_conversation(self):
+        made = J.create_conversation("suivi")
+        return made["id"] if isinstance(made, dict) else made
+
+    def say(self, role, text):
+        J.save_message(self.cid, role, text)
+
+    # ---- reconnaître une demande sans précision (et JAMAIS une phrase complète) -------------------------------------------------
+    def test_01_demande_sans_precision(self):
+        for message in ("Et demain ?", "Et mes images ?", "Pareil pour Poitiers", "Ferme-le", "Restore-la.", "Plus fort", "Refais-le", "L'autre", "Encore", "Mets-le au premier plan",
+                        "Ouvre-le", "Relance", "Et à 50 ?", "Supprime-le", "Recommence", "Le même avec un fond bleu", "Un autre"):
+            self.assertTrue(J._v873_is_elliptical(message), message)
+        for message in ("Ouvre mes documents.", "Quel temps fait-il à Niort ?", "Oui", "Non", "Merci", "La troisième", "Le deuxième", "2", "Bonjour Jarvis",
+                        "Ferme la calculatrice", "Écris bonjour dans le Bloc-notes", "Génère-moi la photo d'un chat sur un canapé en plein soleil, très réaliste, avec beaucoup de détails",
+                        "Comment ça marche ?", "Je voudrais que tu m'expliques comment fonctionne le moteur de recherche"):
+            self.assertFalse(J._v873_is_elliptical(message), message)
+
+    # ---- compléter avec l'échange récent, puis passer par les circuits habituels ; la demande complétée est DITE --------------------
+    def test_02_tous_les_sujets(self):
+        scenes = (
+            ("Ouvre mes documents.", "Ouverture du dossier demandée à Windows : C:\\Users\\Alex\\Documents.", "Et mes images ?", "Ouvre mes images."),
+            ("Mets le volume à 30.", "Volume réglé à 30 %.", "Et à 50 ?", "Mets le volume à 50."),
+            ("Réduis la fenêtre Jarvis.", "Fenêtre minimisée et vérifiée : Jarvis.", "Restaure-la.", "Restaure la fenêtre Jarvis."),
+        )
+        for first, answer, follow, expected in scenes:
+            self.cid = self.new_conversation()
+            self.say("user", first); self.say("assistant", answer); self.say("user", follow)
+            seen = []
+            J._V873_COMPLETE_HOOK[0] = lambda exchange, message, e=expected, s=seen: (s.append((list(exchange), message)) or e)
+            received = []
+            real_inner = J._v810_handle_inner
+
+            def fake_inner(cid, text, previous=(), pause=None, _real=real_inner, _r=received):
+                if getattr(J._V873_CTX, "completing", False):
+                    _r.append(text); return "Fait : " + text
+                return _real(cid, text, previous, pause)
+            with unittest.mock.patch.object(J, "_v810_handle_inner", fake_inner):
+                out = J._v873_followup_complete(self.cid, follow, [first, follow], lambda s: None)
+            self.assertEqual(received, [expected], follow)
+            self.assertIn("Compris : « " + expected + " »", out)
+            self.assertEqual(seen[0][1], follow)
+            roles = [r for r, _t in seen[0][0]]
+            self.assertEqual(roles[-2:], ["user", "assistant"], "l'échange donné contient la dernière demande ET la dernière réponse de Jarvis")
+            self.assertNotIn(follow, [t for _r, t in seen[0][0]], "la demande en cours n'est pas comptée deux fois")
+
+    def test_02b_la_meteo_a_son_propre_suivi_exact_sans_modele(self):
+        # V8.73.2 : « et à Poitiers ? » après « Météo à Nantes » : le circuit météo le fait (exact) ; le modèle n'est jamais appelé, donc ne peut rien ajouter ni se tromper
+        for previous in (["Météo à Nantes", "et demain", "et a poitiers"], ["Quel temps fait-il à Niort ?", "Et à Poitiers ?"]):
+            self.cid = self.new_conversation()
+            self.say("user", previous[0]); self.say("assistant", "Météo à Nantes : couvert."); self.say("user", previous[-1])
+            J._V873_COMPLETE_HOOK[0] = lambda e, m: (_ for _ in ()).throw(AssertionError("le modèle ne doit pas être appelé pour un suivi météo"))
+            self.assertIsNone(J._v873_followup_complete(self.cid, previous[-1], previous, lambda s: None))
+
+    def test_02c_une_precision_ajoutee_par_le_modele_est_retiree_pas_le_texte_refuse(self):
+        # le vrai cas de Alex : « Météo à Poitiers (Vienne, France) » (Qwen avait ajouté « Vienne ») était refusé en bloc ; les parenthèses ajoutées sont retirées, le reste est gardé
+        self.say("user", "Ouvre mes documents."); self.say("assistant", "Ouverture du dossier demandée à Windows."); self.say("user", "Et mes images ?")
+        J._V873_COMPLETE_HOOK[0] = lambda e, m: "Ouvre mes images (dossier Images du disque principal)."
+        received = []
+        with unittest.mock.patch.object(J, "_v810_handle_inner", lambda cid, text, previous=(), pause=None: received.append(text) or "Fait."):
+            out = J._v873_followup_complete(self.cid, "Et mes images ?", [], lambda s: None)
+        self.assertEqual(received, ["Ouvre mes images."]); self.assertIn("Compris : « Ouvre mes images. »", out)
+
+    def test_03_garde_fous(self):
+        self.say("user", "Ouvre mes documents."); self.say("assistant", "Ouverture du dossier demandée à Windows."); self.say("user", "Et mes images ?")
+        call = lambda: J._v873_followup_complete(self.cid, "Et mes images ?", [], lambda s: None)
+        # rien d'inventé : un mot de contenu absent de la demande ET de l'échange = refus
+        J._V873_COMPLETE_HOOK[0] = lambda e, m: "Supprime mes factures de la banque."
+        self.assertIsNone(call())
+        # Qwen indisponible ou réponse inutilisable : on ne bloque rien, la demande suit son chemin
+        J._V873_COMPLETE_HOOK[0] = lambda e, m: (_ for _ in ()).throw(OSError("pas de Qwen"))
+        self.assertIsNone(call())
+        for bad in (None, "", "Et mes images ?", "x" * 400):
+            J._V873_COMPLETE_HOOK[0] = lambda e, m, b=bad: b
+            self.assertIsNone(call(), repr(bad)[:20])
+        # une question de Jarvis attend sa réponse : le circuit concerné la traite, on ne réécrit rien
+        J._V873_COMPLETE_HOOK[0] = lambda e, m: "Ouvre mes images."
+        J._V873_CLOSE[self.cid] = {"hwnd": 1, "title": "x", "created": time.monotonic()}
+        self.assertIsNone(call()); J._V873_CLOSE.clear()
+        # pas de boucle : une demande complétée n'est jamais complétée à son tour
+        J._V873_CTX.completing = True
+        try:
+            self.assertIsNone(call())
+        finally:
+            J._V873_CTX.completing = False
+        # aucun échange : rien à compléter
+        self.cid = self.new_conversation()
+        self.assertIsNone(J._v873_followup_complete(self.cid, "Et demain ?", [], lambda s: None))
+        # une phrase complète ne déclenche jamais l'appel à Qwen
+        called = []
+        J._V873_COMPLETE_HOOK[0] = lambda e, m: called.append(m)
+        J._v873_followup_complete(self.cid, "Ouvre mes documents.", [], lambda s: None); self.assertEqual(called, [])
+
+    def test_04_non_traitee_par_les_circuits_la_demande_suit_son_chemin(self):
+        self.say("user", "Parle-moi des chats."); self.say("assistant", "Les chats sont des félins."); self.say("user", "Et les chiens ?")
+        J._V873_COMPLETE_HOOK[0] = lambda e, m: "Parle-moi des chiens."
+        with unittest.mock.patch.object(J, "_v810_handle_inner", lambda *a, **k: None):
+            self.assertIsNone(J._v873_followup_complete(self.cid, "Et les chiens ?", [], lambda s: None))
+
+    # ---- tout geste sur une fenêtre, par N'IMPORTE quel circuit, retient sa cible ------------------------------------------------
+    def test_05_chaque_geste_retient_sa_cible(self):
+        seen = []
+        wrapped = J._v873_tracked(lambda hwnd, op: seen.append((hwnd, op)) or True)
+        with unittest.mock.patch.object(J, "_v81_windows", lambda: [(7, "Jarvis — Discussion locale - Google Chrome")]):
+            J._V873_CTX.cid = 11
+            try:
+                self.assertTrue(wrapped(7, "minimize"))
+            finally:
+                J._V873_CTX.cid = None
+        self.assertEqual(seen, [(7, "minimize")])
+        self.assertEqual((J._V873_LAST[11]["hwnd"], J._V873_LAST[11]["title"]), (7, "Jarvis — Discussion locale - Google Chrome"))
+        for name in ("_v815_window_op", "_v814_minimize_window", "_v83_activate_window"):
+            self.assertTrue(hasattr(getattr(J, name), "_v873_raw"), name + " retient sa cible")
+        # le cœur donne la conversation en cours aux circuits
+        got = []
+        with unittest.mock.patch.object(J, "_v810_handle_inner", lambda cid, *a, **k: got.append(getattr(J._V873_CTX, "cid", None)) or "ok"):
+            J._v810_handle(21, "bonjour", [])
+        self.assertEqual(got, [21]); self.assertIsNone(J._V873_CTX.cid)
+
+
+class V0873SuiviFenetresJarvis(V0873FenetresGenerales):
+    """Même banc que les fenêtres, mais pour le dernier ordre donné sur la fenêtre de Jarvis et pour les dossiers ouverts directement."""
+
+    def test_10_restaurer_la_derniere_fenetre_citee_meme_celle_de_jarvis(self):
+        self.W[1][3] = True                                    # la fenêtre de Jarvis vient d'être réduite (par un ancien circuit, qui l'a retenue)
+        J._V873_CTX.cid = 5
+        try:
+            J._v873_track(102)
+        finally:
+            J._V873_CTX.cid = None
+        self.W[0][3] = True; self.W[2][3] = True              # d'autres fenêtres sont aussi minimisées : elles ne passent PAS avant le dernier ordre
+        out = self.say("Restore la fenêtre.")
+        self.assertEqual(self.log, [("restore", 102)]); self.assertIn("restaurée", out)
+        self.log.clear()
+        self.assertIn("agrandie", self.say("Agrandis-la").lower()); self.assertEqual(self.log, [("maximize", 102)])
+        self.log.clear()
+        self.assertIn("minimisée", self.say("Réduis-la")); self.assertEqual(self.log, [("minimize", 102)])
+        self.assertIn("restaurée", self.say("Restaure-la")); self.assertEqual(self.log[-1], ("restore", 102))
+
+    def test_11_jarvis_ne_se_ferme_toujours_pas(self):
+        J._V873_CTX.cid = 5
+        try:
+            J._v873_track(102)
+        finally:
+            J._V873_CTX.cid = None
+        out = self.say("Ferme-la")
+        self.assertEqual(self.log, []); self.assertNotIn("est fermé", out or "")
+
+    def test_12_dossier_ouvert_directement_puis_premier_plan(self):
+        opener = J._V873_HOOKS["open"]
+
+        def open_folder(cid, raw):
+            if "document" in raw or "telechargements" in raw:
+                self.W.insert(0, [301, "Documents" if "document" in raw else "Téléchargements", r"C:\Windows\explorer.exe", False])
+                return "Ouverture du dossier demandée à Windows : C:\\Users\\Alex\\Documents. Affichage non encore vérifié."
+            return opener(cid, raw)
+        with unittest.mock.patch.dict(J._V873_HOOKS, {"open": open_folder}):
+            for message in ("Ouvre mes documents et mets-les au premier plan.", "Ouvre mes documents et mets-le au premier plan"):
+                self.W[:] = [w for w in self.W if w[0] != 301]; self.log.clear()
+                out = self.say(message)
+                self.assertIn("✔ Étape 1/2", out); self.assertIn("✔ Étape 2/2", out); self.assertNotIn("recherche Windows", out); self.assertNotIn("confirmes", out)
+                self.assertEqual(self.log, [("front", 301)], message)
+            self.W[:] = [w for w in self.W if w[0] != 301]; self.log.clear()
+            out = self.say("Ouvre le dossier téléchargements et mets-le au premier plan")
+            self.assertIn("✔ Étape 2/2", out); self.assertEqual(self.log, [("front", 301)])
+
+    def test_13_la_derniere_demande_prime(self):
+        self.W.insert(0, [202, "New Tab - Google Chrome for Testing", self.CHROMIUM, False]); self.log.clear()
+        self.say("Mets Chromium au premier plan"); self.say("Minimise-le")                                  # dernier ordre : Chromium
+        self.W.insert(0, [201, "Calculatrice", r"C:\\Program Files\\WindowsApps\\Microsoft.WindowsCalculator_11\\CalculatorApp.exe", False])
+        self.say("Mets la calculatrice au premier plan")
+        self.log.clear()
+        self.say("Minimise-la")
+        self.assertEqual(self.log, [("minimize", 201)], "« la » = la dernière fenêtre citée, pas la précédente")
+
+
+class V0873EcranDossiersDirects(unittest.TestCase):
+    """Module Écran : un dossier personnel s'ouvre directement, sans la recherche Windows et sans « oui »."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("ecran_v873", os.path.join(HERE, "modules", "ecran.py"))
+        self.E = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.E)
+
+    def test_01_dossiers_personnels(self):
+        for name in ("Documents", "mes documents", "Images", "Bureau", "Téléchargements", "Vidéos", "Musique"):
+            self.assertTrue(self.E._user_place(name), name)
+        for name in ("Photoshop", "Acrobat", "documents confidentiels", "Steam"):
+            self.assertFalse(self.E._user_place(name), name)
+
+    def test_02_sans_gravite_donc_sans_oui_si_le_coeur_sait_l_ouvrir(self):
+        steps = [{"kind": "open", "app": "Documents"}, {"kind": "wm", "act": "focus", "app": ""}]
+        self.assertFalse(self.E._chain_harmless(steps), "sans le cœur de Jarvis (pas d'ouverture directe), on ne tape pas dans la recherche Windows sans « oui »")
+        ctx = types.SimpleNamespace(open_place=lambda label: {"path": "x", "titles": []})
+        self.assertTrue(self.E._chain_harmless(steps, ctx))
+        self.assertFalse(self.E._chain_harmless([{"kind": "open", "app": "Photoshop"}], ctx), "un logiciel inconnu reste deviné")
+
+
+class V0873EcranOuvertureDossierDansUnEnchainement(V08670EcranCalculDirectEtLancement):
+    """Un dossier personnel dans un enchaînement du module Écran : ouverture directe par le cœur, jamais la recherche Windows."""
+
+    def setUp(self):
+        super().setUp()
+        self.places = []
+
+        def open_place(label):
+            self.places.append(label)
+            self.D.windows.append({"title": "Documents", "process": "explorer", "offscreen": False, "w": 1, "h": 1})
+            return {"path": "C:\\Users\\Alex\\Documents", "titles": ["Documents"]}
+        self.ctx.open_place = open_place
+
+    def test_20_dossier_direct_sans_recherche_windows(self):
+        steps = self.E.parse_chain("Ouvre mes documents et mets-le au premier plan", allow_wm_only=True)
+        self.assertTrue(steps and steps[0]["kind"] == "open")
+        state = {"title": "", "app": "", "cid": 1}
+        ok, text = self.E._step_open(steps[0], self.ctx, state)
+        self.assertTrue(ok, text); self.assertIn("ouvert directement", text)
+        self.assertEqual(self.places, [steps[0]["app"]]); self.assertEqual(self.D.ws_calls, [], "la recherche Windows n'est jamais utilisée pour un dossier personnel")
+
+    def test_21_sans_ouverture_directe_la_recherche_windows_reste_derriere_un_oui(self):
+        del self.ctx.open_place
+        steps = self.E.parse_chain("Ouvre mes documents et mets-le au premier plan", allow_wm_only=True)
+        self.assertFalse(self.E._chain_harmless(steps, self.ctx))
+
+
+class V0873DossiersListesEtJarvis(V0873FenetresGenerales):
+    """V8.73.2 — retours du 27/11 : « Mes documents » = « Documents : Explorateur de fichiers » (vrais titres Windows 11), jamais une page dont le titre contient « documents » ;
+    « réduis la troisième » après la liste des fenêtres ; « Réduis Jarvis. Discussion locale. » (dictée coupée)."""
+
+    EXPL = r"C:\Windows\explorer.exe"
+
+    def setUp(self):
+        super().setUp()
+        self.W[:] = [[1, "Gestionnaire des tâches", r"C:\Windows\System32\Taskmgr.exe", False],
+                     [2, "Jarvis — sphère", self.PYTHON, False],
+                     [3, "Jarvis - Discussion locale - Google Chrome", self.CHROME, False],
+                     [5, "Les documents utiles à connaître et à connaître - Claude", r"C:\Users\Alex\AppData\Local\AnthropicClaude\claude.exe", False],     # AVANT l'Explorateur : faux candidat
+                     [4, "Documents : Explorateur de fichiers", self.EXPL, False],
+                     [6, "ASUS La puissance de tous vos choix d'IA | L'Agent computer - Google Chrome", self.CHROME, False],
+                     [7, "Paramètres", r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe", False]]
+
+    def test_20_mes_documents_est_la_fenetre_de_l_explorateur_jamais_une_page(self):
+        for message in ("Ouvre mes documents et mets-les au premier plan.", "Mets le dossier « Mes documents » au premier plan.", "Mets Documents au premier plan",
+                        "Mets mes documents au premier plan", "Mets le dossier documents au premier plan.", "Passe sur mes documents"):
+            self.log.clear()
+            with unittest.mock.patch.dict(J._V873_HOOKS, {"open": lambda cid, raw: "Ouverture du dossier demandée à Windows : C:\\Users\\Alex\\Documents. Affichage non encore vérifié."}):
+                out = self.say(message)
+            self.assertEqual(self.log, [("front", 4)], message + " -> " + str(out))
+            self.assertNotIn("oui", (out or "").lower().replace("ouvert", "")); self.assertNotIn("recherche Windows", out or "")
+
+    def test_21_minimiser_restaurer_fermer_un_dossier_par_son_nom(self):
+        self.assertIn("minimisée", self.say("Réduis le dossier Documents")); self.assertEqual(self.log, [("minimize", 4)])
+        self.log.clear(); self.assertIn("restaurée", self.say("Restaure le dossier mes documents")); self.assertEqual(self.log, [("restore", 4)])
+        self.log.clear(); self.assertIn("est fermé", self.say("Ferme le dossier mes documents")); self.assertEqual(self.log, [("close", 4)])
+
+    def test_22_dossier_ferme_donc_ouvert_puis_au_premier_plan_sans_oui(self):
+        self.W[:] = [w for w in self.W if w[0] != 4]
+
+        def open_folder(cid, raw):
+            self.W.insert(0, [301, "Documents : Explorateur de fichiers", self.EXPL, False])
+            return "Ouverture du dossier demandée à Windows : C:\\Users\\Alex\\Documents."
+        with unittest.mock.patch.dict(J._V873_HOOKS, {"open": open_folder}):
+            out = self.say("Mets le dossier « Mes documents » au premier plan.")
+        self.assertEqual(self.log, [("front", 301)], out); self.assertIn("✔ Étape 2/2", out); self.assertNotIn("oui", out.lower().replace("ouvert", ""))
+        # rien n'est ouvert pour RÉDUIRE ou FERMER un dossier qui n'est pas ouvert : dit honnêtement
+        self.W[:] = [w for w in self.W if w[0] != 301]; self.log.clear()
+        self.assertIn("n'est pas ouvert", self.say("Réduis mes documents")); self.assertEqual(self.log, [])
+        self.assertIn("n'est pas ouvert", self.say("Ferme le dossier documents")); self.assertEqual(self.log, [])
+
+    def test_23_onglets_et_autres_noms_de_dossiers(self):
+        self.W[4][1] = "Documents et 2 autres onglets : Explorateur de fichiers"
+        self.assertIn("(vérifiée)", self.say("Mets mes documents au premier plan")); self.assertEqual(self.log, [("front", 4)])
+        self.W.append([8, "WhisperFR : Explorateur de fichiers", self.EXPL, False]); self.log.clear()
+        self.assertIn("(vérifiée)", self.say("Mets le dossier WhisperFR au premier plan")); self.assertEqual(self.log, [("front", 8)])
+
+    def test_24_un_mot_dans_un_titre_nest_pas_un_dossier(self):
+        self.W[:] = [w for w in self.W if w[0] != 4]
+        # sans dossier ouvert, « documents » ne vise jamais la page Claude : on ne touche à aucune fenêtre quand c'est pour réduire
+        self.assertIn("n'est pas ouvert", self.say("Réduis mes documents")); self.assertEqual(self.log, [])
+        # un « document » au singulier reste ambigu : avec un dossier Documents ET une fenêtre « Document - Word », le dossier n'est PAS pris
+        self.W.append([4, "Documents : Explorateur de fichiers", self.EXPL, False]); self.W.append([9, "Document - Word", r"C:\Program Files\Microsoft Office\WINWORD.EXE", False])
+        found, level = J._v873_match("document", J._v873_all_windows())
+        self.assertEqual([w["hwnd"] for w in found], [9], "le singulier vise la fenêtre Word, pas le dossier")
+        found, level = J._v873_match("mes documents", J._v873_all_windows())
+        self.assertEqual([w["hwnd"] for w in found], [4])
+
+    def test_25_ordinal_apres_la_liste_des_fenetres(self):
+        J._V81_WINDOW_LISTS[5] = [(w[0], w[1]) for w in self.W]
+        listing = "Fenêtres ouvertes (lecture seule) :\n" + "\n".join(str(i) + ". " + w[1] for i, w in enumerate(self.W, 1))
+        with unittest.mock.patch.object(J, "_v873_recent_exchange", lambda cid, cur, limit=6: [("user", "Fais-moi la liste des fenêtres ouvertes"), ("assistant", listing)]):
+            self.assertIn("minimisée", self.say("Réduis la troisième")); self.assertEqual(self.log, [("minimize", 3)], "la troisième ligne de la liste, même si c'est la fenêtre de Jarvis")
+            self.log.clear(); self.assertIn("(vérifiée)", self.say("Mets la cinquième au premier plan")); self.assertEqual(self.log, [("front", 4)])
+            self.log.clear(); self.assertIn("restaurée", self.say("Restaure la 7")); self.assertEqual(self.log, [("restore", 7)])
+            self.log.clear(); self.assertIn("pas de numéro 9", self.say("Réduis la 9")); self.assertEqual(self.log, [])
+            self.log.clear(); self.assertIn("ne ferme jamais la fenêtre de Jarvis", self.say("Ferme la deuxième")); self.assertEqual(self.log, [])
+            self.log.clear(); self.assertIn("est fermé", self.say("Ferme la sixième")); self.assertEqual(self.log, [("close", 6)])
+        # la dernière réponse n'est PAS la liste des fenêtres (restaurants, météo…) : « la troisième » ne vise aucune fenêtre
+        self.log.clear()
+        with unittest.mock.patch.object(J, "_v873_recent_exchange", lambda cid, cur, limit=6: [("user", "les 10 meilleurs restaurants"), ("assistant", "1. Chez Paul\n2. Le Bistrot\n3. La Table")]):
+            self.assertIsNone(self.say("Réduis la troisième")); self.assertEqual(self.log, [])
+
+    def test_26_la_fenetre_de_jarvis_dictee_en_deux_phrases(self):
+        for message in ("Réduis Jarvis. Discussion locale.", "Réduis la fenêtre Jarvis", "Réduis la page Jarvis"):
+            self.log.clear()
+            self.assertIn("minimisée", self.say(message)); self.assertEqual(self.log, [("minimize", 3)], message)
+        self.log.clear(); self.assertIn("restaurée", self.say("Restaure Jarvis.")); self.assertEqual(self.log, [("restore", 3)])
+        self.log.clear(); self.assertIn("agrandie", self.say("Agrandis la fenêtre Jarvis").lower()); self.assertEqual(self.log, [("maximize", 3)])
+        self.log.clear(); self.assertIsNone(self.say("Ferme Jarvis")); self.assertEqual(self.log, [], "la fermeture de Jarvis reste du ressort du circuit habituel, qui la refuse")
+        self.assertIsNone(self.say("Réduis Jarvis et mets-moi une chanson") or None, "une phrase plus longue n'est pas ce geste")
+
+
+# (le banc de fausses fenêtres est hérité, pas ses tests : ils tournent déjà dans V0873FenetresGenerales avec ses propres fenêtres)
+for _name in [n for n in dir(V0873FenetresGenerales) if n.startswith("test_") and n not in V0873DossiersListesEtJarvis.__dict__]:
+    setattr(V0873DossiersListesEtJarvis, _name, None)
+
+
+class V0873OuvertureDossierVerifiee(unittest.TestCase):
+    """« Ouvre mes documents » seul : la fenêtre de l'Explorateur est CHERCHÉE (vérifié / non encore vérifié), le dossier est retenu comme dernière cible."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_dos_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.docs = self.tmp / "Documents"; self.docs.mkdir()
+        self.opened = []
+        self.W = []
+        had = hasattr(os, "startfile"); old = getattr(os, "startfile", None)
+        os.startfile = lambda p, *a, **k: self.opened.append(str(p))
+        self.addCleanup(lambda: setattr(os, "startfile", old) if had else delattr(os, "startfile"))
+        for patch in (unittest.mock.patch.object(J, "_file_folder", lambda label: self.docs), unittest.mock.patch.object(J, "_v81_windows", lambda: [(w[0], w[1]) for w in self.W]),
+                      unittest.mock.patch.dict(J._V873_HOOKS, {"exe": lambda h: {w[0]: w[2] for w in self.W}.get(h, "")})):
+            patch.start(); self.addCleanup(patch.stop)
+        J._V873_LAST.clear()
+
+    def test_01_fenetre_vue(self):
+        self.W.append([40, "Documents : Explorateur de fichiers", r"C:\Windows\explorer.exe", False])
+        out = J.handle_file_request(5, "Ouvre mes documents")
+        self.assertEqual(self.opened, [str(self.docs)]); self.assertIn("Fenêtre « Documents : Explorateur de fichiers » vue (vérifié)", out)
+        self.assertEqual(J._v873_last(5)["hwnd"], 40, "« mets-le au premier plan » juste après vise cette fenêtre")
+
+    def test_02_une_page_au_titre_voisin_ne_compte_pas(self):
+        self.W.append([41, "Les documents utiles à connaître - Claude", r"C:\Users\Alex\claude.exe", False])
+        out = J.handle_file_request(5, "Ouvre mes documents")
+        self.assertIn("Affichage non encore vérifié", out); self.assertNotIn("vue (vérifié)", out)
+
+    def test_03_sans_fenetre_le_texte_habituel_reste(self):
+        out = J.handle_file_request(5, "Ouvre mes documents")
+        self.assertTrue(out.startswith("Ouverture du dossier demandée à Windows : ")); self.assertIn("Affichage non encore vérifié", out)
+
+
+class V0873EcranDossierExplorateurSeulement(unittest.TestCase):
+    """Module Écran 0.9.4 : « documents » ne se trouve que dans une fenêtre de l'Explorateur, pas dans le titre d'une page ou d'une application."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("ecran_v8732", os.path.join(HERE, "modules", "ecran.py"))
+        self.E = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.E)
+        self.wins = [{"title": "Les documents utiles à connaître - Claude", "process": "claude"}, {"title": "Mes documents - Google Chrome", "process": "chrome"},
+                     {"title": "Documents : Explorateur de fichiers", "process": "explorer"}, {"title": "Téléchargements et 3 autres onglets : Explorateur de fichiers", "process": "explorer"}]
+
+    def test_01_dossier_trouve_dans_l_explorateur(self):
+        self.assertEqual(self.E._title_in(self.wins, "mes documents"), "Documents : Explorateur de fichiers")
+        self.assertEqual(self.E._title_in(self.wins, "Documents"), "Documents : Explorateur de fichiers")
+        self.assertEqual(self.E._title_in(self.wins, "mes téléchargements"), "Téléchargements et 3 autres onglets : Explorateur de fichiers")
+
+    def test_02_sans_explorateur_pas_de_faux_candidat(self):
+        self.assertEqual(self.E._title_in(self.wins[:2], "documents"), "", "ni « Les documents utiles… » ni « Mes documents - Google Chrome » ne sont le dossier")
+        self.assertEqual(self.E._title_in(self.wins, "images"), "")
+
+    def test_03_les_autres_noms_restent_cherches_dans_les_titres(self):
+        self.assertEqual(self.E._title_in(self.wins, "Claude"), "Les documents utiles à connaître - Claude")
+        self.assertEqual(self.E._title_in(self.wins, "chrome"), "Mes documents - Google Chrome")
+        self.assertEqual(self.E._place_wanted("documents confidentiels"), "")
+
+
+class V0873FermetureQuiPoseUneQuestion(unittest.TestCase):
+    def test_01_le_logiciel_pose_une_question_on_laisse_la_main(self):
+        with unittest.mock.patch.object(J.os, "name", "nt"), unittest.mock.patch.object(J.time, "sleep", lambda s: None):
+            ticks = iter(range(0, 1000))
+            fake_user32 = types.SimpleNamespace(PostMessageW=lambda *a: True, IsWindow=lambda h: True, IsWindowVisible=lambda h: True)
+            fake_ctypes = types.SimpleNamespace(WinDLL=lambda *a, **k: fake_user32)
+            with unittest.mock.patch.dict(sys.modules, {"ctypes": fake_ctypes}), unittest.mock.patch.object(J.time, "monotonic", lambda: next(ticks) * 0.5):
+                message = J._v837_close_window(1, "Sans titre - Bloc-notes")
+        self.assertIn("te pose une question", message); self.assertIn("Je te laisse la main", message); self.assertIn("enregistre le fichier sous", message)
+        self.assertIn("Je ne réponds jamais à ta place", message)
+
+    def test_02_fenetre_fermee_donc_annonce_simple(self):
+        with unittest.mock.patch.object(J.os, "name", "nt"), unittest.mock.patch.object(J.time, "sleep", lambda s: None):
+            fake_user32 = types.SimpleNamespace(PostMessageW=lambda *a: True, IsWindow=lambda h: False, IsWindowVisible=lambda h: False)
+            with unittest.mock.patch.dict(sys.modules, {"ctypes": types.SimpleNamespace(WinDLL=lambda *a, **k: fake_user32)}):
+                self.assertEqual(J._v837_close_window(1, "Acrobat"), "« Acrobat » est fermé.")
+
+
+class V0873FaisabiliteDuCode(unittest.TestCase):
+    """V8.73.3 — « peux-tu me coder un logiciel pour… ? » / « j'aurais besoin d'un petit logiciel qui… » = une QUESTION : Jarvis dit honnêtement petit / à découper / trop gros
+    et ne prépare le projet qu'après « oui ». Un ORDRE (« Code-moi un petit logiciel qui… ») n'est pas touché."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_code_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.saved_db = J.DB_PATH
+        J.DB_PATH = self.tmp / "t.sqlite3"; J.init_db(); self.addCleanup(setattr, J, "DB_PATH", self.saved_db)
+        made = J.create_conversation("code"); self.cid = made["id"] if isinstance(made, dict) else made
+        J._V873_CODE_WAIT.clear(); self.addCleanup(J._V873_CODE_WAIT.clear)
+        self.asked = []
+        self.verdict = {"verdict": "petit", "resume": "il compare deux dossiers", "premiere_etape": "", "raison": ""}
+        self.addCleanup(J._V873_CODE_HOOK.__setitem__, 0, None)
+
+        def hook(request):
+            self.asked.append(request)
+            if isinstance(self.verdict, Exception):
+                raise self.verdict
+            return self.verdict
+        J._V873_CODE_HOOK[0] = hook
+        self.routed = []
+        patcher = unittest.mock.patch.object(J, "_v810_handle_inner", wraps=J._v810_handle_inner); self.inner = patcher.start(); self.addCleanup(patcher.stop)
+
+    def test_01_les_formes_de_question_et_de_besoin(self):
+        for message in ("Peux-tu coder un petit logiciel qui compare deux dossiers ?", "Est-ce que tu peux me programmer un outil qui renomme mes photos par date ?",
+                        "Tu pourrais me faire une petite application qui convertit des euros en dollars ?", "Est-il possible de créer un script qui trie mes téléchargements par type ?",
+                        "J'aurais besoin d'un petit logiciel qui compare deux dossiers", "Il me faudrait un outil qui extrait le texte d'un PDF", "Je voudrais un programme qui calcule mes heures de travail"):
+            self.asked.clear(); J._V873_CODE_WAIT.clear()
+            out = J._v873_code_question(self.cid, message)
+            self.assertIsNotNone(out, message); self.assertEqual(len(self.asked), 1, message)
+            self.assertIn("(oui / non)", out); self.assertIn("rien n'est installé ni lancé sans toi", out)
+            self.assertIn(self.cid, J._V873_CODE_WAIT)
+
+    def test_02_ce_qui_n_est_pas_une_question_de_faisabilite_n_est_pas_touche(self):
+        for message in ("Code-moi un petit logiciel qui compare deux dossiers", "Programme un outil qui renomme mes photos", "Peux-tu me dire l'heure ?", "J'aurais besoin d'un café",
+                        "J'ai besoin d'aide", "Je voudrais ouvrir mes documents", "Tu peux ouvrir la calculatrice ?", "Peux-tu fermer le logiciel de comptabilité ?", "Je veux un logiciel",
+                        "Il me faut un logiciel", "Mets le logiciel au premier plan", "Quel logiciel pour retoucher des photos ?"):
+            self.asked.clear()
+            out = J._v873_code_question(self.cid, message)
+            if message in ("Je veux un logiciel", "Il me faut un logiciel"):
+                self.assertIn("Que doit faire ce logiciel", out or "", message)
+            else:
+                self.assertIsNone(out, message)
+            self.assertEqual(self.asked, [], "le modèle n'est pas appelé pour : " + message)
+            self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+
+    def test_03_tu_sais_coder_sans_objet_repond_sans_modele(self):
+        for message in ("Tu sais coder ?", "Est-ce que tu peux coder ?", "Peux-tu programmer ?", "Es-tu capable de coder en Python ?"):
+            out = J._v873_code_question(self.cid, message)
+            self.assertIn("petits programmes", out or "", message); self.assertEqual(self.asked, []); self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+
+    def test_04_les_trois_verdicts_sont_dits_honnetement(self):
+        self.verdict = {"verdict": "petit", "resume": "il renomme les photos par date", "premiere_etape": "", "raison": ""}
+        out = J._v873_code_question(self.cid, "Peux-tu me coder un petit logiciel qui renomme mes photos par date ?")
+        self.assertIn("c'est dans mes moyens", out); self.assertIn("il renomme les photos par date", out); self.assertIn("deuxième modèle".replace("deuxième", "second"), out)
+        self.assertIn("pas de limite de temps", out); self.assertNotIn("une heure", out); self.assertIn("dossier brouillon de Jarvis", out)
+        self.assertTrue(J._V873_CODE_WAIT[self.cid]["order"].startswith("Code-moi un petit logiciel qui renomme"))
+        self.verdict = {"verdict": "a_decouper", "resume": "gestion de stock", "premiere_etape": "un petit outil qui liste les produits d'un fichier CSV", "raison": "il y a plusieurs écrans"}
+        J._V873_CODE_WAIT.clear()
+        out = J._v873_code_question(self.cid, "Peux-tu coder un logiciel de gestion de stock avec plusieurs écrans ?")
+        self.assertIn("plus gros qu'un petit outil", out); self.assertIn("commencer par un petit outil qui liste les produits d'un fichier CSV", out); self.assertIn("(oui / non)", out)
+        self.assertEqual(J._V873_CODE_WAIT[self.cid]["order"], "Code-moi un petit outil qui liste les produits d'un fichier CSV")
+        self.verdict = {"verdict": "trop_gros", "resume": "comptabilité complète", "premiere_etape": "un petit outil qui additionne des factures d'un CSV", "raison": "il faudrait respecter la loi comptable"}
+        J._V873_CODE_WAIT.clear()
+        out = J._v873_code_question(self.cid, "Est-ce que tu peux coder un logiciel de comptabilité complet pour mon entreprise ?")
+        self.assertIn("trop gros", out); self.assertIn("Le résultat serait peu fiable", out); self.assertIn("(oui / non)", out)
+        self.assertNotIn("c'est dans mes moyens", out)
+        # trop gros et aucune première étape : pas de projet proposé, honnête, pas d'attente d'un « oui »
+        self.verdict = {"verdict": "trop_gros", "resume": "", "premiere_etape": "", "raison": "il faut un serveur"}
+        J._V873_CODE_WAIT.clear()
+        out = J._v873_code_question(self.cid, "Peux-tu coder une application de réseau social complète avec serveur ?")
+        self.assertIn("trop gros", out); self.assertNotIn("(oui / non)", out); self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+
+    def test_05_le_modele_ne_repond_pas_est_dit_et_l_essai_reste_propose(self):
+        for broken in (OSError("hors ligne"), {"verdict": "peut-etre"}, None):
+            self.verdict = broken; J._V873_CODE_WAIT.clear()
+            out = J._v873_code_question(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+            self.assertIn("Je ne peux pas évaluer", out); self.assertIn("(oui / non)", out); self.assertNotIn("dans mes moyens", out)
+            self.assertIn(self.cid, J._V873_CODE_WAIT)
+
+    def test_06_oui_lance_l_atelier_comme_un_ordre_non_annule_autre_chose_abandonne(self):
+        J._v873_code_question(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+        order = J._V873_CODE_WAIT[self.cid]["order"]
+        with unittest.mock.patch.object(J, "_v810_handle_inner", lambda cid, text, previous=(), pause=None: self.routed.append(text) or "Projet en file."):
+            self.assertEqual(J._v873_code_pending(self.cid, "Oui"), "Projet en file.")
+        self.assertEqual(self.routed, [order]); self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+        J._v873_code_question(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+        self.assertEqual(J._v873_code_pending(self.cid, "Non merci"), "D'accord, je ne prépare rien."); self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+        J._v873_code_question(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+        self.assertIsNone(J._v873_code_pending(self.cid, "Quelle heure est-il ?")); self.assertNotIn(self.cid, J._V873_CODE_WAIT, "la dernière demande prime : la proposition est abandonnée")
+        self.assertIsNone(J._v873_code_pending(self.cid, "Oui"), "plus rien n'attend un oui")
+
+    def test_07_la_proposition_expire_au_bout_de_quinze_minutes(self):
+        J._v873_code_question(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+        J._V873_CODE_WAIT[self.cid]["created"] -= 901
+        self.assertIsNone(J._v873_code_pending(self.cid, "Oui")); self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+
+    def test_08_chemin_complet_par_le_gestionnaire_principal(self):
+        out = J._v810_handle_inner(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+        self.assertIn("(oui / non)", out or ""); self.assertEqual(len(self.asked), 1)
+        # « non » ne lance rien ; une conversation sans proposition garde son circuit habituel
+        self.assertEqual(J._v810_handle_inner(self.cid, "Non merci"), "D'accord, je ne prépare rien.")
+        self.assertNotEqual(J._v810_handle_inner(self.cid, "Quelle heure est-il ?") or "", "D'accord, je ne prépare rien.")
+
+    def test_09_l_attente_d_un_oui_compte_comme_une_question_en_cours(self):
+        J._v873_code_question(self.cid, "Peux-tu coder un petit logiciel qui compare deux dossiers ?")
+        self.assertTrue(J._v873_pending_exists(self.cid))
+        J._V873_CODE_WAIT.clear()
+        self.assertFalse(J._v873_pending_exists(self.cid))
+
+    def test_10_pour_ca_designe_la_derniere_demande_de_la_conversation(self):
+        # « Code-moi un petit logiciel pour ça » : sans demande précédente, Jarvis demande ce que « ça » désigne ; sinon il l'évalue avec la demande précédente
+        for message in ("Code-moi un petit logiciel pour ça", "Peux-tu coder un petit logiciel pour ça ?"):
+            out = J._v873_code_question(self.cid, message)
+            self.assertIn("à quoi « ça » se rapporte", out or "", message); self.assertEqual(self.asked, []); self.assertNotIn(self.cid, J._V873_CODE_WAIT)
+        J.save_message(self.cid, "user", "Je passe mon temps à renommer mes photos de vacances une par une"); J.save_message(self.cid, "assistant", "Ça doit être long, oui.")
+        for message in ("Code-moi un petit logiciel pour ça", "Peux-tu coder un petit logiciel pour ça ?", "Tu pourrais me faire un outil pour faire ça ?"):
+            self.asked.clear(); J._V873_CODE_WAIT.clear()
+            out = J._v873_code_question(self.cid, message)
+            self.assertIn("(oui / non)", out or "", message)
+            self.assertEqual(len(self.asked), 1); self.assertIn("renommer mes photos de vacances", self.asked[0])
+            order = J._V873_CODE_WAIT[self.cid]["order"]
+            self.assertIn("renommer mes photos de vacances", order)
+            # l'ordre mémorisé est compris par l'Atelier de code (nom du projet et demande remplis, pas de « que doit faire le code ? »)
+            spec = importlib.util.spec_from_file_location("atelier_v8733", os.path.join(HERE, "modules", "atelier_code.py")); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
+            self.assertTrue(A._AC_MAKE.search(A._fold_ac(order)), order)
+            self.assertGreaterEqual(len(re.findall(r"\w+", order[A._AC_MAKE.search(A._fold_ac(order)).end():])), 3)
+
+    def test_11_un_ordre_precis_reste_a_l_atelier_de_code(self):
+        J.save_message(self.cid, "user", "Je passe mon temps à renommer mes photos de vacances une par une")
+        for message in ("Code-moi un petit logiciel qui compare deux dossiers", "Écris-moi un script qui renomme mes photos par date", "Programme un outil pour trier mes téléchargements"):
+            self.assertIsNone(J._v873_code_question(self.cid, message), message)
+        self.assertEqual(self.asked, [])
+
+
+class V0873CroixAvertissementMicro(unittest.TestCase):
+    """V8.73.4 — la ligne jaune « ressemble à une entrée qui reprend le son de l'ordinateur » a une croix ✕ : elle masque l'avertissement POUR CE MICRO (retenu dans le navigateur) ;
+    il ne revient que pour un autre micro suspect. Vrai navigateur (Playwright)."""
+
+    open_page = V08661VoixEcho.open_page
+    GAME = "Ligne (3- Astro A50 Game) (9886:002c)"
+
+    def shown(self, page, wid="micWarn"):
+        return page.evaluate("id=>!document.getElementById(id).hidden", wid)
+
+    def test_01_la_croix_est_la_et_masque_pour_ce_micro(self):
+        page = self.open_page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        self.assertTrue(self.shown(page)); self.assertTrue(self.shown(page, "setMicWarn"))
+        self.assertEqual(page.evaluate("()=>document.querySelectorAll('#micWarn button').length"), 1)
+        self.assertEqual(page.evaluate("()=>document.querySelector('#micWarn button').textContent"), "✕")
+        self.assertIn("Astro A50 Game", page.evaluate("()=>document.getElementById('micWarn').textContent"))
+        page.click("#micWarn button")
+        self.assertFalse(self.shown(page), "la croix masque la ligne sous la zone de message"); self.assertFalse(self.shown(page, "setMicWarn"), "… et celle des réglages")
+        self.assertIn(self.GAME, json.loads(page.evaluate("()=>localStorage.getItem('jarvis_mic_warn_off')")))
+        self.assertEqual(self.errors, [])
+
+    def test_02_le_masquage_est_retenu_apres_rechargement_et_a_chaque_changement_de_micro(self):
+        page = self.open_page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME); page.click("#micWarn button")
+        page.reload(); page.wait_for_selector("#messageInput")
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        self.assertFalse(self.shown(page), "après rechargement, ce micro reste accepté")
+        # un AUTRE micro suspect : l'avertissement revient (il n'est pas accepté pour lui)
+        page.evaluate("()=>{micLabel='Mixage stéréo (Realtek(R) Audio)';micWarnUpdate()}")
+        self.assertTrue(self.shown(page)); self.assertIn("Mixage stéréo", page.evaluate("()=>document.getElementById('micWarn').textContent"))
+        # un micro normal : rien
+        page.evaluate("()=>{micLabel='Microphone (Astro A50 Voice)';micWarnUpdate()}")
+        self.assertFalse(self.shown(page))
+        # retour au micro « Game » déjà accepté : toujours masqué
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        self.assertFalse(self.shown(page)); self.assertEqual(self.errors, [])
+
+    def test_03_stockage_indisponible_ou_abime_ne_casse_rien(self):
+        page = self.open_page()
+        page.evaluate("()=>localStorage.setItem('jarvis_mic_warn_off','{pas du json')")
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        self.assertTrue(self.shown(page), "liste abîmée = comme si rien n'était masqué")
+        page.click("#micWarn button")
+        self.assertFalse(self.shown(page)); self.assertEqual(self.errors, [])
+
+    def test_04_la_croix_dans_les_reglages_masque_aussi(self):
+        page = self.open_page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        page.evaluate("()=>document.querySelector('#setMicWarn button').click()")
+        self.assertFalse(self.shown(page)); self.assertFalse(self.shown(page, "setMicWarn")); self.assertEqual(self.errors, [])
+
+    def test_05_stockage_refuse_la_croix_marche_jusqu_au_rechargement(self):
+        page = self.open_page()
+        page.evaluate("()=>{Storage.prototype.setItem=function(){throw new Error('refusé')}}")
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME); page.click("#micWarn button")
+        self.assertFalse(self.shown(page)); self.assertEqual(self.errors, [])
+
+
+class V0873AtelierSansLimiteDeTemps(unittest.TestCase):
+    """Atelier de code 1.7.0 — « je ne veux pas de limite de temps par défaut » : un projet demandé par le chat n'a AUCUNE échéance (200 étapes au maximum) ;
+    dans l'Atelier l'échéance reste possible mais facultative (vide = aucune)."""
+
+    def setUp(self):
+        import tempfile
+        spec = importlib.util.spec_from_file_location("atelier_v8734", os.path.join(HERE, "modules", "atelier_code.py"))
+        self.A = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.A)
+        self.tmp = tempfile.mkdtemp(prefix="jarvis_ac_"); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.A._BASE[0] = self.tmp; self.old_llm = self.A._LLM[0]
+        self.addCleanup(self.A._LLM.__setitem__, 0, self.old_llm)
+        answers = iter(["def add(a, b):\n    return a + b\n", "def add(a, b):\n    return a + b\n", "def add(a, b):\n    return a + b\n"])
+        self.A._LLM[0] = lambda model, system, user, num_ctx, stop: ("```python\n" + next(answers) + "```", {})
+        self.spec = "Écris calc.py avec add(a, b) qui renvoie la somme de a et b."
+        self.tests = "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(add(1, 2), 3)\n"
+
+    def wait_end(self):
+        thread = self.A._JOB.get("thread")
+        if thread:
+            thread.join(60)
+        self.assertEqual(self.A._JOB["state"], "libre")
+
+    def test_01_la_commande_du_chat_n_a_pas_d_echeance_et_dit_ou_sont_les_fichiers(self):
+        for message in ("Écris-moi un script Python qui renomme tous les fichiers d'un dossier par date", "Code-moi un petit logiciel qui compare deux dossiers et liste les fichiers différents"):
+            r = self.A.chat(None, "t", message)
+            self.assertIsNone(r["tache"]["params"]["deadline_minutes"], message); self.assertEqual(r["tache"]["params"]["projet"]["max_steps"], 200)
+            self.assertIn("aucune limite de temps", r["reply"]); self.assertIn("200 étapes", r["reply"]); self.assertIn("dossier brouillon de Jarvis", r["reply"]); self.assertNotIn("60 minutes", r["reply"])
+            self.assertEqual(self.A.queue_check(r["tache"]["params"]), (True, ""))
+
+    def test_02_l_echeance_reste_possible_et_facultative(self):
+        qp = {"projet": self.A.chat(None, "t", "Écris-moi un script Python qui renomme tous les fichiers d'un dossier par date")["tache"]["params"]["projet"], "auto_tests": True}
+        for ok in (None, "", 1, 90, "120", 4320):
+            self.assertEqual(self.A.queue_check({**qp, "deadline_minutes": ok}), (True, ""), repr(ok))
+        for ko in (0, -5, "abc", 99999, 4321):
+            self.assertFalse(self.A.queue_check({**qp, "deadline_minutes": ko})[0], repr(ko))
+        qp.pop("deadline_minutes", None); self.assertEqual(self.A.queue_check(qp), (True, ""), "paramètre absent = aucune limite")
+
+    def test_03_un_projet_lance_sans_echeance_tourne_jusqu_au_bout(self):
+        with unittest.mock.patch.object(self.A, "unload_model", lambda m: None):
+            for none, name in ((None, "essai_a"), ("", "essai_b")):
+                self.A._LLM[0] = (lambda answers: (lambda model, system, user, num_ctx, stop: ("```python\n" + next(answers) + "```", {})))(iter(["def add(a, b):\n    return a + b\n"] * 4))
+                pid = self.A.create_project({"name": name, "module_name": "calc", "spec": self.spec, "tests": self.tests, "model": "faux", "relecture": False, "max_steps": 200})
+                got = self.A.start_job(pid, none); self.assertIsNone(got, "pas d'heure de fin")
+                self.wait_end()
+                self.assertEqual(self.A._project_state(pid)["statut"], "termine")
+                self.assertEqual(self.A._project_config(pid)["max_steps"], 200)
+
+    def test_04_avec_echeance_l_heure_de_fin_est_donnee_et_un_nombre_absurde_est_refuse(self):
+        pid = self.A.create_project({"name": "Essai", "module_name": "calc", "spec": self.spec, "tests": self.tests, "model": "faux", "relecture": False})
+        with unittest.mock.patch.object(self.A, "unload_model", lambda m: None):
+            with self.assertRaises(ValueError) as ctx:
+                self.A.start_job(pid, 0)
+            self.assertIn("ou vide", str(ctx.exception)); self.assertIn("aucune limite de temps", str(ctx.exception))
+            with self.assertRaises(ValueError):
+                self.A.start_job(pid, "abc")
+            deadline = self.A.start_job(pid, 30); self.wait_end()
+        self.assertTrue(deadline and deadline > time.time() + 29 * 60 - 5)
+
+    def test_05_la_route_start_repond_sans_heure_de_fin_quand_il_n_y_a_pas_d_echeance(self):
+        pid = self.A.create_project({"name": "Essai", "module_name": "calc", "spec": self.spec, "tests": self.tests, "model": "faux", "relecture": False})
+        with unittest.mock.patch.object(self.A, "unload_model", lambda m: None):
+            code, payload, _ = self.A.handle("POST", "/start", {}, json.dumps({"id": pid, "deadline_minutes": None}).encode("utf-8"), None)
+            self.wait_end()
+        self.assertEqual(code, 200); self.assertTrue(payload["ok"]); self.assertIsNone(payload["deadline"])
+
+    def test_06_l_interface_n_exige_plus_d_echeance(self):
+        page = self.A.PAGE_HTML if hasattr(self.A, "PAGE_HTML") else None
+        source = pathlib.Path(os.path.join(HERE, "modules", "atelier_code.py")).read_text(encoding="utf-8")
+        self.assertNotIn("indique l\\'échéance en minutes", source); self.assertNotIn("obligatoire pour « Créer et lancer »", source)
+        self.assertIn("vide = aucune limite de temps", source); self.assertIn("Échéance (facultative)", source)
+        self.assertEqual(self.A.MODULE["version"], "1.7.0")

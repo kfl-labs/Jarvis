@@ -6,7 +6,7 @@ Règles tenues par le moteur :
   * la meilleure version est toujours gardée et n'est jamais remplacée par une moins bonne ;
   * « bloqué » (3 échecs identiques de suite, ou 2 étapes sans progrès) -> on change d'approche, et on le note ;
   * passe de nettoyage finale, annulée si un test casse ;
-  * échéance (heure limite) et nombre d'étapes maximal ; arrêt possible à tout moment ;
+  * échéance (heure limite, FACULTATIVE : vide = aucune limite de temps) et nombre d'étapes maximal ; arrêt possible à tout moment ;
   * le modèle est déchargé de la carte à la fin (jamais de VRAM gardée au repos) ;
   * rien n'est supprimé sans confirmation, et seulement vers la corbeille de Windows ; tout vit dans <Jarvis>\\brouillon\\<projet>.
 Étape A : pas de pause automatique pour les jeux, pas d'« Appliquer » (étapes B et C).
@@ -26,7 +26,7 @@ import threading
 import time
 import urllib.request
 
-MODULE = {"id": "atelier_code", "name": "Atelier de code", "icon": "🛠", "version": "1.6.2",
+MODULE = {"id": "atelier_code", "name": "Atelier de code", "icon": "🛠", "version": "1.7.0",
           "title": "Atelier de code — écrire et tester du code en local", "max_body": 2 * 1024 * 1024}
 
 OLLAMA_URL = "http://127.0.0.1:11434"
@@ -1099,17 +1099,15 @@ def start_job(pid, deadline_minutes=None):
         minutes = float(deadline_minutes) if deadline_minutes not in (None, "") else None
     except (TypeError, ValueError):
         raise ValueError("Échéance invalide.")
-    if minutes is None:
-        raise ValueError("Indique l'échéance (en minutes) : le travail s'arrête tout seul à ce moment-là.")
-    if not 1 <= minutes <= 60 * 24 * 3:
-        raise ValueError("L'échéance doit être entre 1 minute et 3 jours.")
+    if minutes is not None and not 1 <= minutes <= 60 * 24 * 3:      # V1.7.0 : l'échéance est FACULTATIVE (vide = aucune limite de temps ; le nombre d'étapes et le bouton Arrêter restent)
+        raise ValueError("L'échéance doit être entre 1 minute et 3 jours (ou vide : aucune limite de temps).")
     with _LOCK:
         if _JOB["state"] == "en_cours":
             raise ValueError("Un projet travaille déjà (un seul à la fois).")
         if _learn_busy():
             raise ValueError("L'Atelier est en train d'apprendre (mémoire) : patiente quelques instants puis relance.")
         stop = threading.Event()
-        deadline = time.time() + minutes * 60
+        deadline = (time.time() + minutes * 60) if minutes is not None else None
         thread = threading.Thread(target=_worker, args=(pid, stop, deadline), daemon=True)
         _JOB.update(id=pid, thread=thread, stop=stop, state="en_cours", message="Démarrage…", started=time.time(), step=0)
     try:
@@ -1860,11 +1858,14 @@ def chat(ctx, cid, message):
         slug = "p_" + slug
     slug = slug[:31]
     projet = {"name": name, "module_name": slug, "spec": spec, "tests": "", "tests_origin": "locaux", "model": "", "model2": ""}
+    projet["max_steps"] = AUTO_MAX_STEPS
     params = {"projet": projet, "deadline_minutes": AUTO_DEADLINE, "auto_tests": True}
     busy_note = " (Un projet travaille déjà : celui-ci attendra son tour.)" if _JOB["state"] == "en_cours" else ""
     recap = (f"J'ai compris, voici le projet de code :\n• Nom : « {name} » (fichier {slug}.py)\n• Demande : « {spec[:300]}{'…' if len(spec) > 300 else ''} »\n"
              f"• Tests : écrits automatiquement par le modèle secondaire (origine « locaux » : moins fiables que des tests écrits par toi)\n"
-             f"• Modèles : choisis au lancement parmi ceux d'Ollama (principal : Qwen 27 à 32 milliards si présent ; secondaire : Gemma) · échéance {AUTO_DEADLINE} minutes" + busy_note)
+             f"• Modèles : choisis au lancement parmi ceux d'Ollama (principal : Qwen 27 à 32 milliards si présent ; secondaire : Gemma)\n"
+             f"• Limites : {AUTO_MAX_STEPS} étapes au maximum, " + (f"échéance {AUTO_DEADLINE} minutes" if AUTO_DEADLINE else "aucune limite de temps (tu peux arrêter le travail à tout moment depuis l'Atelier)") + "\n"
+             "• Fichiers : dans le dossier brouillon de Jarvis" + busy_note)
     return {"reply": recap, "tache": {"titre": ("🛠 " + name)[:60], "resume": recap, "params": params,
                                        "champs": {"_onglet": "new", "acName": name, "acMod": slug, "acSpec": spec}},
             "action": {"module": MODULE["id"], "onglet": "new", "champs": {"acName": name, "acMod": slug, "acSpec": spec}}}
@@ -1872,7 +1873,8 @@ def chat(ctx, cid, message):
 
 _QCUR = [None]                      # V1.5.0 : projet démarré par la liste d'attente de Jarvis
 _QPH = {"phase": "", "params": None, "cancel": False}     # V1.6.0 : phase « tests » = le modèle secondaire écrit les tests avant la création du projet
-AUTO_DEADLINE = 60                                       # minutes, pour un projet demandé par le chat
+AUTO_DEADLINE = None                                     # V1.7.0 : minutes, pour un projet demandé par le chat ; None = AUCUNE limite de temps (c'était 60)
+AUTO_MAX_STEPS = 200                                     # V1.7.0 : étapes maximum d'un projet demandé par le chat (c'était 30)
 
 
 def _pick_models():
@@ -1900,9 +1902,10 @@ def queue_check(params):
             cfg = validate_new(projet)
             if not cfg["model"]:
                 return False, "Choisis le modèle principal."
-        minutes = float(params.get("deadline_minutes"))
-        if not 1 <= minutes <= 60 * 24 * 3:
-            return False, "L'échéance doit être entre 1 minute et 3 jours."
+        if params.get("deadline_minutes") not in (None, ""):              # V1.7.0 : vide = aucune limite de temps
+            minutes = float(params.get("deadline_minutes"))
+            if not 1 <= minutes <= 60 * 24 * 3:
+                return False, "L'échéance doit être entre 1 minute et 3 jours (ou vide : aucune limite de temps)."
     except (ValueError, TypeError) as exc:
         return False, str(exc) if isinstance(exc, ValueError) and str(exc) else "Échéance invalide."
     return True, ""
@@ -1920,13 +1923,13 @@ def queue_run(ctx, params):
             projet["model2"] = projet.get("model2") or second
             _gen_start("tests", {"spec": projet.get("spec", ""), "module_name": projet.get("module_name", ""), "model": projet["model"],
                                  "model2": projet["model2"], "num_ctx": projet.get("num_ctx")})
-            _QPH.update(phase="tests", params={"projet": projet, "deadline_minutes": params["deadline_minutes"]}, cancel=False)
+            _QPH.update(phase="tests", params={"projet": projet, "deadline_minutes": params.get("deadline_minutes")}, cancel=False)
             _QCUR[0] = None
             return "ok", "Le modèle écrit les tests…"
         _QPH.update(phase="", params=None, cancel=False)
         pid = create_project(projet)
         _QCUR[0] = pid
-        start_job(pid, params["deadline_minutes"])
+        start_job(pid, params.get("deadline_minutes"))
     except (ValueError, KeyError, OSError) as exc:
         text = str(exc)[:250] or "Projet refusé."
         return ("occupe" if "déjà en cours" in text else "refuse"), text
@@ -1951,7 +1954,7 @@ def queue_poll(ctx):
                 projet = dict(task["projet"], tests=text)
                 pid = create_project(projet)
                 _QCUR[0] = pid
-                start_job(pid, task["deadline_minutes"])
+                start_job(pid, task.get("deadline_minutes"))
             except (ValueError, KeyError, OSError) as exc:
                 _QPH.update(phase="")
                 return {"etat": "echec", "message": ("Tests écrits mais projet refusé : " + str(exc))[:280]}
@@ -2045,7 +2048,7 @@ def handle(method, sub, query, body, ctx):
         if method == "POST" and sub == "/start":
             data = _json(body)
             deadline = start_job(str(data.get("id", "")), data.get("deadline_minutes"))
-            return 200, {"ok": True, "deadline": datetime.fromtimestamp(deadline).isoformat(timespec="minutes")}, None
+            return 200, {"ok": True, "deadline": datetime.fromtimestamp(deadline).isoformat(timespec="minutes") if deadline else None}, None
         if method == "POST" and sub == "/stop":
             return 200, {"ok": stop_job()}, None
         if method == "POST" and sub == "/gen-tests":
@@ -2098,6 +2101,12 @@ def self_test():
     assert chat(None, "t_ac", "crée un dossier sur mon bureau") is None and chat(None, "t_ac", "bonjour") is None
     assert "que doit faire le code" in chat(None, "t_ac", "écris un script")
     assert queue_check({"projet": {"name": "x"}, "deadline_minutes": 60, "auto_tests": True})[0] is False
+    # V1.7.0 : un projet demandé par le chat n'a AUCUNE limite de temps (200 étapes au maximum) et le dit ; l'échéance reste possible, facultative
+    assert r["tache"]["params"]["deadline_minutes"] is None and r["tache"]["params"]["projet"]["max_steps"] == 200, r["tache"]["params"]
+    assert "aucune limite de temps" in r["reply"] and "dossier brouillon de Jarvis" in r["reply"] and "200 étapes" in r["reply"] and "60 minutes" not in r["reply"], r["reply"]
+    _qp = {"projet": r["tache"]["params"]["projet"], "auto_tests": True}
+    assert queue_check({**_qp, "deadline_minutes": None}) == (True, "") and queue_check({**_qp, "deadline_minutes": ""}) == (True, "") and queue_check({**_qp, "deadline_minutes": 90}) == (True, "")
+    assert queue_check({**_qp, "deadline_minutes": 0})[0] is False and queue_check({**_qp, "deadline_minutes": "abc"})[0] is False and queue_check({**_qp, "deadline_minutes": 99999})[0] is False
     assert extract_code("Voici :\n```python\nx = 1\n```\nfin") == "x = 1\n"
     assert extract_code("```python\ndef f():\n    return 1\n") == "def f():\n    return 1\n", "bloc non refermé"
     assert extract_code("rien de tel") == "" and extract_code("<think>x</think>def a(): pass").startswith("def a")
@@ -2378,7 +2387,7 @@ def body_html():
    <div class="field"><label for="acModel2">Modèle secondaire (facultatif : autre avis si bloqué, tests locaux)</label><select id="acModel2"></select></div>
    <div class="field"><label for="acCtx">Contexte (jetons)</label><select id="acCtx"><option value="16384">16 384 — rapide, petits modules</option><option value="32768" selected>32 768 — conseillé</option><option value="65536">65 536 — expérimental (peut ralentir fortement)</option></select></div>
    <div class="field"><label for="acSteps">Nombre maximal d'étapes</label><input id="acSteps" type="number" min="1" max="200" value="30"></div>
-   <div class="field"><label for="acDeadlineNew">Échéance : arrêter tout seul au bout de (minutes)</label><input id="acDeadlineNew" type="number" min="1" max="4320" placeholder="ex. 120 (obligatoire pour « Créer et lancer »)"></div>
+   <div class="field"><label for="acDeadlineNew">Échéance (facultative) : arrêter tout seul au bout de (minutes)</label><input id="acDeadlineNew" type="number" min="1" max="4320" placeholder="vide = aucune limite de temps (ex. 120)"></div>
    <div class="field"><label><input id="acClean" type="checkbox" checked> Nettoyage final (annulé si un test casse)</label></div>
    <details class="field"><summary>Partir d'un code existant (facultatif)</summary><textarea id="acDepart" rows="6" placeholder="Colle ici un code Python déjà écrit : l'Atelier le teste et le prend comme point de départ au lieu d'écrire une première version."></textarea></details>
    <div class="field"><label><input id="acMem" type="checkbox"> Utiliser la mémoire de l'Atelier : ajoute aux consignes les notes tirées des problèmes déjà résolus (décoché : consignes strictement identiques à la 1.2.2)</label></div>
@@ -2415,7 +2424,7 @@ def body_html():
   <div id="acBanner" role="status" style="display:none;padding:18px 14px;margin:6px 0 10px;border-radius:10px;color:#fff;font-weight:700;font-size:1.25em;text-align:center"></div>
   <h3 id="acTitle"></h3>
   <div id="acInfo" class="panel-status"></div>
-  <div class="field"><label for="acDeadline">Échéance : arrêter tout seul au bout de (minutes)</label><input id="acDeadline" type="number" min="1" max="4320" placeholder="ex. 120"></div>
+  <div class="field"><label for="acDeadline">Échéance (facultative) : arrêter tout seul au bout de (minutes)</label><input id="acDeadline" type="number" min="1" max="4320" placeholder="vide = aucune limite de temps (ex. 120)"></div>
   <div class="field"><label><input id="acDMem" type="checkbox"> Utiliser la mémoire de l'Atelier</label></div>
   <div class="field"><label><input id="acDLearn" type="checkbox"> Apprendre de ce projet</label></div>
   <div class="voice-actions"><button id="acStart" class="primary-small" type="button">▶ Lancer / reprendre</button></div>
@@ -2551,22 +2560,22 @@ function bind(){
  $('acBack').addEventListener('click',()=>{current=null;closeBoxes();show('home');refresh()});
  $('acStop').addEventListener('click',async()=>{try{await api('/stop',{});stopping=true;refresh()}catch(e){$('acListStatus').textContent='Erreur : '+e.message}});
  async function createProject(go){const s=$('acFormStatus'),mins=$('acDeadlineNew').value;s.classList.remove('error');
-  if(go&&!(parseInt(mins,10)>0)){s.classList.add('error');s.textContent='Pour lancer tout de suite, indique l\'échéance en minutes.';return}
+  if(mins&&!(parseInt(mins,10)>0)){s.classList.add('error');s.textContent='L\'échéance doit être un nombre de minutes (ou laisse vide : aucune limite de temps).';return}
   s.textContent='Création…';let made=null;
   try{const d=await api('/create',{name:$('acName').value,module_name:$('acMod').value,spec:$('acSpec').value,tests:$('acTests').value,tests_origin:$('acOrigin').value,model:$('acModel').value,model2:$('acModel2').value,num_ctx:$('acCtx').value,max_steps:$('acSteps').value,cleanup:$('acClean').checked,alternance:$('acAlt').checked,memoire:$('acMem').checked,apprendre:$('acLearn').checked,code_depart:$('acDepart').value});
    made=d.id;current=made;if(mins)$('acDeadline').value=mins;
    ['acName','acMod','acSpec','acTests','acDeadlineNew'].forEach(i=>$(i).value='');$('acOrigin').value='externes';$('acUndoRef').classList.add('hidden');specBefore=null;s.textContent='';
-   if(go){await api('/start',{id:made,deadline_minutes:mins});$('acActionStatus').textContent='Projet créé et lancé.'}
+   if(go){await api('/start',{id:made,deadline_minutes:mins||null});$('acActionStatus').textContent='Projet créé et lancé'+(mins?'.':', sans limite de temps (bouton Arrêter à tout moment).')}
    else $('acActionStatus').textContent='Projet créé. Choisis une échéance puis « Lancer / reprendre ».';
    show('proj');refresh()}
   catch(e){if(made){show('proj');$('acActionStatus').textContent='Projet créé, mais non lancé : '+e.message;refresh()}else s.textContent='Erreur : '+e.message}}
  $('acCreate').addEventListener('click',()=>createProject(false));
  $('acCreateGo').addEventListener('click',()=>createProject(true));
  $('acQueue').addEventListener('click',async()=>{const s=$('acFormStatus'),mins=$('acDeadlineNew').value;s.classList.remove('error');if(!window.JarvisQueue){s.classList.add('error');s.textContent='La liste d\'attente demande Jarvis 8.46 ou plus récent.';return}
-  if(!(parseInt(mins,10)>0)){s.classList.add('error');s.textContent='Pour mettre en file, indique l\'échéance en minutes.';return}
+  if(mins&&!(parseInt(mins,10)>0)){s.classList.add('error');s.textContent='L\'échéance doit être un nombre de minutes (ou laisse vide : aucune limite de temps).';return}
   const projet={name:$('acName').value,module_name:$('acMod').value,spec:$('acSpec').value,tests:$('acTests').value,tests_origin:$('acOrigin').value,model:$('acModel').value,model2:$('acModel2').value,num_ctx:$('acCtx').value,max_steps:$('acSteps').value,cleanup:$('acClean').checked,alternance:$('acAlt').checked,memoire:$('acMem').checked,apprendre:$('acLearn').checked,code_depart:$('acDepart').value};
   const champs={_onglet:'new',acName:projet.name,acMod:projet.module_name,acSpec:projet.spec,acTests:projet.tests};
-  const r=await JarvisQueue.add('atelier_code','🛠 '+(projet.name||'Projet').slice(0,50),'Projet de code « '+projet.name+' » (fichier '+projet.module_name+'), échéance '+mins+' min, modèle '+projet.model,{projet,deadline_minutes:mins},champs);
+  const r=await JarvisQueue.add('atelier_code','🛠 '+(projet.name||'Projet').slice(0,50),'Projet de code « '+projet.name+' » (fichier '+projet.module_name+'), '+(mins?'échéance '+mins+' min':'sans limite de temps')+', modèle '+projet.model,{projet,deadline_minutes:mins||null},champs);
   s.classList.toggle('error',!r.ok);s.textContent=r.message||(r.ok?'Ajouté à la liste d\'attente.':'Refusé.');if(r.ok){['acName','acMod','acSpec','acTests','acDeadlineNew'].forEach(i=>$(i).value='')}});
  $('acGen').addEventListener('click',async()=>{const s=$('acFormStatus');$('acGen').disabled=true;s.textContent='Le modèle écrit des tests… (peut durer quelques minutes)';try{await api('/gen-tests',{spec:$('acSpec').value,module_name:$('acMod').value,model:$('acModel').value,model2:$('acModel2').value,num_ctx:$('acCtx').value});
    $('acTests').value=await waitGen('tests');$('acOrigin').value='locaux';s.textContent='Tests écrits : relis-les avant de créer le projet (origine passée sur « locaux »).'}catch(e){s.textContent='Erreur : '+e.message}finally{$('acGen').disabled=false}});
@@ -2590,7 +2599,7 @@ function bind(){
  $('acSumCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('acSumText').textContent);$('acActionStatus').textContent='Résumé copié : colle-le dans l\'assistant web de ton choix.'}catch(e){$('acActionStatus').textContent='Copie impossible : '+e.message}});
  $('acSumClose').addEventListener('click',closeBoxes);
  $('acAnswerOk').addEventListener('click',async()=>{const s=$('acAnswerStatus');s.textContent='Test de la réponse…';try{const d=await api('/import-answer',{id:current,text:$('acAnswer').value});s.textContent=d.message;$('acActionStatus').textContent=d.message;if(d.tested)$('acAnswer').value='';refresh()}catch(e){s.textContent='Erreur : '+e.message}});
- $('acStart').addEventListener('click',async()=>{const s=$('acActionStatus');try{const d=await api('/start',{id:current,deadline_minutes:$('acDeadline').value});s.textContent='Lancé. Arrêt automatique à '+d.deadline.replace('T',' ')+'.';refresh()}catch(e){s.textContent='Erreur : '+e.message}});
+ $('acStart').addEventListener('click',async()=>{const s=$('acActionStatus');try{const d=await api('/start',{id:current,deadline_minutes:$('acDeadline').value||null});s.textContent=d.deadline?('Lancé. Arrêt automatique à '+d.deadline.replace('T',' ')+'.'):'Lancé, sans limite de temps : arrêt avec le bouton Arrêter ou après le nombre d\'étapes maximal.';refresh()}catch(e){s.textContent='Erreur : '+e.message}});
  $('acShowBest').addEventListener('click',async()=>{try{const t=await bestText();const pre=$('acCode');pre.textContent=t.text;pre.style.display=''}catch(e){$('acActionStatus').textContent='Erreur : '+e.message}});
  $('acReview').addEventListener('click',async()=>{try{const r=await fetch(BASE+'/code?id='+encodeURIComponent(current)+'&name=relecture');if(!r.ok)throw new Error('Pas de relecture');const pre=$('acCode');pre.textContent=await r.text();pre.style.display='';pre.style.whiteSpace='pre-wrap'}catch(e){$('acActionStatus').textContent='Erreur : '+e.message}});
  $('acCopy').addEventListener('click',async()=>{try{const t=await bestText();await navigator.clipboard.writeText(t.text);$('acActionStatus').textContent='Code copié.'}catch(e){$('acActionStatus').textContent='Copie impossible : '+e.message}});

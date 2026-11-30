@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-MODULE = {"id": "studio_vocal", "name": "Studio vocal XTTS", "icon": "🎙", "version": "1.6.3",
+MODULE = {"id": "studio_vocal", "name": "Studio vocal XTTS", "icon": "🎙", "version": "1.7.0",
           "title": "Studio vocal XTTS — clonage sur demande", "max_body": 150 * 1024 * 1024 + 65536}
 
 
@@ -1278,14 +1278,15 @@ def body_html():
    <section class="panel-card">
     <h3>Mes profils de voix</h3>
     <div id="voiceProfilesList" class="voice-list"><div class="tiny-note">Chargement des profils…</div></div>
-    <hr class="modal-divider">
+   </section>
+   <section class="panel-card" id="editVoiceCard" style="grid-column:1/-1">
     <form id="addRefsForm">
      <h3>Modifier une voix existante</h3>
      <div class="field"><label for="addRefsVoice">Voix à modifier</label><select id="addRefsVoice" required></select></div>
-     <div class="field"><label>Extraits de cette voix <span class="tiny-note">(écouter, ou retirer ceux qui ne conviennent pas)</span></label><div id="refsList" class="refs-list"></div></div>
+     <div class="field"><label>Extraits de cette voix <span class="tiny-note">(écouter, mettre en pause, ou retirer ceux qui ne conviennent pas)</span></label><div id="refsList" class="refs-list" style="max-height:340px;overflow:auto"></div></div>
      <div id="refsStatus" class="panel-status"></div>
-     <div class="field"><label for="addRefsFiles">Ajouter des extraits à cette voix</label><input id="addRefsFiles" type="file" accept=".mp3,.wav,.flac,.ogg,.m4a,audio/*" multiple required></div>
-     <button class="primary-small" id="addRefsBtn" type="submit">Ajouter les extraits</button>
+     <div class="field"><label for="addRefsFiles">Sélectionner un fichier (ou plusieurs) à ajouter à cette voix</label><input id="addRefsFiles" type="file" accept=".mp3,.wav,.flac,.ogg,.m4a,audio/*" multiple required></div>
+     <button class="primary-small" id="addRefsBtn" type="submit">Ajouter un extrait</button>
     </form><div id="addRefsStatus" class="panel-status"></div>
    </section>
   </div>
@@ -1333,6 +1334,17 @@ function setPanelStatus(id,msg,isError=false){const e=document.getElementById(id
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function updateVoiceSelect(){const sel=document.getElementById('activeVoice');sel.replaceChildren();const none=document.createElement('option');none.value='';none.textContent=voiceProfiles.length?'Choisir une voix…':'Aucune voix créée';sel.append(none);voiceProfiles.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=`${v.name} (${v.reference_count})`;sel.append(o)});if(!voiceProfiles.some(v=>v.id===selectedVoiceId)){selectedVoiceId=voiceProfiles[0]?.id||'';if(selectedVoiceId)localStorage.setItem('jarvis_voice_id',selectedVoiceId);else localStorage.removeItem('jarvis_voice_id')}sel.value=selectedVoiceId;}
 let refPlayer=null;
+const playerSet=new Set();
+function playGuard(a){playerSet.add(a);a.addEventListener('play',()=>playerSet.forEach(o=>{if(o!==a&&!o.paused)o.pause()}))}
+/* Règle de base : partout où il y a une lecture, le bouton devient ⏸ Pause (et ▶ Reprendre), un seul son à la fois. */
+function playToggle(btn,player,load,idle){idle=idle||'▶ Écouter';playGuard(player);
+  player.addEventListener('play',()=>{btn.textContent='⏸ Pause'});
+  player.addEventListener('pause',()=>{btn.textContent=player.ended?idle:'▶ Reprendre'});
+  player.addEventListener('ended',()=>{btn.textContent=idle});
+  btn.addEventListener('click',async()=>{
+    if(player.src&&!player.paused&&!player.ended){player.pause();return}
+    if(player.src&&player.paused&&!player.ended&&player.currentTime>0){await player.play().catch(()=>{});return}
+    await load()})}
 function fmtSize(n){return n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' Mo':Math.max(1,Math.round(n/1024))+' Ko'}
 function renderRefs(){
   const box=document.getElementById('refsList');if(!box)return;box.replaceChildren();
@@ -1341,28 +1353,30 @@ function renderRefs(){
   const rows=v.extracts||v.files.map(n=>({name:n,bytes:0}));
   box.append(el('div','tiny-note',rows.length+' extrait(s) dans « '+v.name+' »'));
   if(!rows.length)box.append(el('div','tiny-note','Aucun extrait audio. Ajoute-en ci-dessous.'));
-  rows.forEach(x=>{
-    const row=el('div','refs-row');row.dataset.file=x.name;row.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap';
-    const label=el('span','tiny-note',x.name+(x.bytes?' · '+fmtSize(x.bytes):''));label.style.cssText='flex:1 1 200px;word-break:break-all';
-    const play=el('button','iconbtn','▶ Écouter');play.type='button';
-    play.addEventListener('click',async()=>{
+  rows.forEach((x,idx)=>{
+    const row=el('div','refs-row');row.dataset.file=x.name;row.style.cssText='display:flex;align-items:center;gap:8px;padding:6px 8px;flex-wrap:wrap;border-radius:8px;background:'+(idx%2?'transparent':'#151f2d');
+    const label=el('span','',(idx+1)+'. '+x.name);label.style.cssText='flex:1 1 220px;word-break:break-all;font-size:13px';
+    const size=el('span','tiny-note',x.bytes?fmtSize(x.bytes):'');size.style.cssText='flex:0 0 70px;text-align:right';
+    const play=el('button','iconbtn','▶ Écouter');play.type='button';play.style.minWidth='104px';
+    const player=new Audio();
+    playToggle(play,player,async()=>{
       try{
-        if(refPlayer){refPlayer.pause();refPlayer=null}
         const r=await fetch(BASE+'/voices/ref?voice='+encodeURIComponent(v.id)+'&file='+encodeURIComponent(x.name));
         if(!r.ok)throw new Error('lecture impossible');
         const url=URL.createObjectURL(await r.blob());activeAudioUrls.push(url);
-        refPlayer=new Audio(url);await refPlayer.play();
+        player.src=url;await player.play();
       }catch(err){setPanelStatus('refsStatus','Erreur : '+err.message,true)}
     });
     const del=el('button','iconbtn','✕ Supprimer');del.type='button';
     del.addEventListener('click',async()=>{
       if(!confirm('Retirer cet extrait de la voix « '+v.name+' » ?\n\n'+x.name+'\n\nIl est seulement mis de côté dans le dossier de la voix (sous-dossier _supprimes), pas effacé.'))return;
+      try{player.pause()}catch(e){}
       try{
         await ttsPostJson('/voices/refs/delete',{voice_id:v.id,file:x.name});
         await refreshVoices();setPanelStatus('refsStatus','Extrait retiré de « '+v.name+' » (mis de côté dans _supprimes).');
       }catch(err){setPanelStatus('refsStatus','Erreur : '+err.message,true)}
     });
-    row.append(label,play,del);box.append(row);
+    row.append(label,size,play,del);box.append(row);
   });
 }
 async function refreshVoices(){try{const r=await fetch(BASE+'/voices');const d=await r.json();if(!r.ok)throw new Error(d.error||'Impossible de charger les profils');voiceProfiles=d.voices||[];updateVoiceSelect();const addSel=document.getElementById('addRefsVoice');const keepSel=addSel.value||selectedVoiceId;addSel.replaceChildren();voiceProfiles.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=v.name;addSel.append(o)});if(voiceProfiles.some(v=>v.id===keepSel))addSel.value=keepSel;renderRefs();const list=document.getElementById('voiceProfilesList');list.replaceChildren();if(!voiceProfiles.length){list.append(el('div','tiny-note','Aucune voix pour l’instant. Crée un profil à gauche et importe ses extraits.'));}for(const v of voiceProfiles){const card=el('div','voice-item'+(v.id===selectedVoiceId?' active':''));const title=el('div','voice-title');title.append(el('strong','',v.name),el('span','tiny-note',`${v.reference_count} extrait(s)`));card.append(title);const actions=el('div','voice-actions');const use=el('button','iconbtn','Utiliser cette voix');use.type='button';use.addEventListener('click',()=>{selectedVoiceId=v.id;localStorage.setItem('jarvis_voice_id',v.id);updateVoiceSelect();refreshVoices();});const rename=el('button','iconbtn','Renommer');rename.type='button';rename.addEventListener('click',async()=>{const name=prompt('Nouveau nom pour cette voix :',v.name);if(name===null||!name.trim())return;try{const rr=await fetch(BASE+'/voices/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:v.id,name:name.trim()})});const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Échec du renommage');await refreshVoices();setPanelStatus('createVoiceStatus','Profil renommé.')}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});const del=el('button','iconbtn danger','Supprimer');del.type='button';del.addEventListener('click',async()=>{if(!confirm(`Supprimer le profil « ${v.name} » et ses ${v.reference_count} fichier(s) audio ? Cette action supprimera uniquement ce profil dans le dossier Jarvis.`))return;try{const rr=await fetch(BASE+'/voices/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:v.id})});const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Échec de la suppression');if(selectedVoiceId===v.id){selectedVoiceId='';localStorage.removeItem('jarvis_voice_id')}await refreshVoices();setPanelStatus('createVoiceStatus',`Profil « ${v.name} » supprimé.`)}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});actions.append(use,rename,del);card.append(actions);list.append(card)}}catch(e){setPanelStatus('createVoiceStatus','Erreur : '+e.message,true)}}
@@ -1382,7 +1396,7 @@ function ttsDownloadBlob(blob,name){const u=URL.createObjectURL(blob);const a=do
 function ttsSetActions(){const sv=document.getElementById('ttsSaveButton'),dl=document.getElementById('ttsDownloadButton');if(!sv||!dl)return;const ok=!!(ttsLast&&ttsLast.url);dl.disabled=!ok;sv.disabled=!(ok&&ttsLast.jobId&&!ttsLast.saved);sv.textContent=ttsLast&&ttsLast.saved?'✓ Sauvegardé':'💾 Sauvegarder'}
 async function ttsFetchBlob(url){const r=await fetch(url);if(!r.ok){let d={};try{d=await r.json()}catch(e){}throw new Error(d.error||'Fichier introuvable')}return await r.blob()}
 function ttsRow(title,meta,getBlob,fileName,saveFn,savedName){const row=el('div','voice-item');const t=el('div','voice-title');t.append(el('strong','',title));row.append(t);row.append(el('div','voice-meta',meta));const player=el('audio','modal-audio hidden');player.controls=true;const status=el('div','panel-status');const actions=el('div','voice-actions');const play=el('button','iconbtn','▶ Écouter');play.type='button';const dl=el('button','iconbtn','⬇ Télécharger');dl.type='button';
- play.addEventListener('click',async()=>{try{status.textContent='Chargement…';const blob=await getBlob();const u=URL.createObjectURL(blob);activeAudioUrls.push(u);player.src=u;player.classList.remove('hidden');await player.play().catch(()=>{});status.textContent=''}catch(e){status.textContent='Erreur : '+e.message}});
+ playToggle(play,player,async()=>{try{status.textContent='Chargement…';const blob=await getBlob();const u=URL.createObjectURL(blob);activeAudioUrls.push(u);player.src=u;player.classList.remove('hidden');await player.play().catch(()=>{});status.textContent=''}catch(e){status.textContent='Erreur : '+e.message}});
  dl.addEventListener('click',async()=>{try{ttsDownloadBlob(await getBlob(),fileName)}catch(e){status.textContent='Erreur : '+e.message}});actions.append(play,dl);
  if(saveFn){const sv=el('button','iconbtn',savedName?'✓ Sauvegardé':'💾 Sauvegarder');sv.type='button';sv.disabled=!!savedName;sv.addEventListener('click',async()=>{sv.disabled=true;try{const d=await saveFn();sv.textContent='✓ Sauvegardé';status.textContent='Copié dans les sauvegardes sous le nom : '+d.name;ttsSavedRefresh()}catch(e){sv.disabled=false;status.textContent='Erreur : '+e.message}});actions.append(sv)}
  row.append(actions,player,status);return row}
@@ -1391,10 +1405,11 @@ async function ttsSavedRefresh(){const box=document.getElementById('ttsSaved');i
 let ttsLast=null;
 function ttsStaleCheck(){if(!ttsLast)return;const st=document.getElementById('ttsCustomStatus');if(!st||st.dataset.busy==='1')return;const changed=document.getElementById('ttsText').value!==ttsLast.text||getTtsSpeed()!==ttsLast.speed||selectedVoiceId!==ttsLast.voiceId;if(changed){st.classList.remove('error');st.textContent='⚠ Le texte, la voix ou la vitesse ont changé depuis la dernière génération : « Réécouter » rejoue l’ancien audio. Appuie sur « Générer et écouter » pour le mettre à jour.'}else{st.classList.remove('error');st.textContent=ttsLast.msg}}
 async function generateTts(text,voiceId,player,statusId,genBtn,listenBtn){const st=document.getElementById(statusId);if(!voiceId){setPanelStatus(statusId,'Crée ou sélectionne d’abord une voix de référence.',true);return}if(!text.trim()){setPanelStatus(statusId,'Saisis un texte à lire.',true);return}const speed=getTtsSpeed();genBtn.disabled=true;listenBtn.disabled=true;st.dataset.busy='1';genBtn.textContent='Génération en cours…';const stopBtn=document.getElementById('ttsStopButton');if(stopBtn){stopBtn.disabled=false;stopBtn.classList.remove('hidden')}setPanelStatus(statusId,'Chargement éventuel de XTTS-v2 puis synthèse…');setTtsStatus('loading','Synthèse vocale en cours…');try{const r=await fetch(BASE+'/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,voice_id:voiceId,speed})});if(!r.ok){let d={};try{d=await r.json()}catch(e){}const ex=new Error(d.error||'Erreur de synthèse vocale');ex.cancelled=!!d.cancelled;throw ex}const blob=await r.blob();if(!blob.size)throw new Error('Fichier audio vide');const url=URL.createObjectURL(blob);activeAudioUrls.push(url);try{player.pause()}catch(e){}player.src=url;player.classList.remove('hidden');player.load();const msg='Audio généré'+ttsInfo(r)+' — « Réécouter » le rejoue autant de fois que tu veux, sans régénérer. Résultat temporaire : « Sauvegarder » pour le garder (3 dernières générations gardées).';ttsLast={text,voiceId,speed,msg,jobId:r.headers.get('X-Jarvis-Job')||'',url,saved:''};ttsSetActions();ttsJobsRefresh();st.dataset.busy='0';setPanelStatus(statusId,msg);let started=true;try{await player.play()}catch(e){started=false}if(!started)setPanelStatus(statusId,'Audio prêt'+ttsInfo(r)+' : la lecture automatique a été bloquée par le navigateur, appuie sur « Réécouter ».');setTtsStatus('ready','Voix sélectionnée · XTTS-v2 sur '+ttsLabel(r.headers.get('X-Jarvis-Device')))}catch(err){st.dataset.busy='0';if(err.cancelled){setPanelStatus(statusId,'⏹ Génération arrêtée. Corrige le texte ou la voix, puis relance : XTTS se recharge tout seul (quelques dizaines de secondes).');setTtsStatus('ready','Voix prête · XTTS-v2 arrêté, il se rechargera à la prochaine génération')}else{setPanelStatus(statusId,'Erreur : '+err.message,true);setTtsStatus('error','Synthèse vocale : erreur')}}finally{st.dataset.busy='0';{const sb=document.getElementById('ttsStopButton');if(sb)sb.classList.add('hidden')}genBtn.disabled=false;genBtn.textContent='🔊 Générer et écouter';listenBtn.disabled=!ttsLast;ttsSetActions()}}
-function listenTts(player,statusId){if(!ttsLast){setPanelStatus(statusId,'Génère d’abord un audio.',true);return}try{player.currentTime=0}catch(e){}const p=player.play();if(p&&p.catch)p.catch(()=>setPanelStatus(statusId,'Lecture bloquée par le navigateur : utilise le lecteur ci-dessous.',true));ttsStaleCheck()}
+function listenTts(player,statusId){if(!ttsLast){setPanelStatus(statusId,'Génère d’abord un audio.',true);return}if(!player.paused&&!player.ended){player.pause();return}if(player.paused&&!player.ended&&player.currentTime>0&&player.currentTime<player.duration-0.05){const q=player.play();if(q&&q.catch)q.catch(()=>{});return}try{player.currentTime=0}catch(e){}const p=player.play();if(p&&p.catch)p.catch(()=>setPanelStatus(statusId,'Lecture bloquée par le navigateur : utilise le lecteur ci-dessous.',true));ttsStaleCheck()}
 document.getElementById('ttsCustomButton').addEventListener('click',()=>generateTts(document.getElementById('ttsText').value,selectedVoiceId,document.getElementById('ttsCustomPlayer'),'ttsCustomStatus',document.getElementById('ttsCustomButton'),document.getElementById('ttsListenButton')));
 document.getElementById('ttsStopButton').addEventListener('click',async()=>{const b=document.getElementById('ttsStopButton');b.disabled=true;setPanelStatus('ttsCustomStatus','Arrêt en cours…');try{const d=await ttsPostJson('/speak/cancel',{});if(!d.cancelled)setPanelStatus('ttsCustomStatus',d.message||'Rien à arrêter.')}catch(e){b.disabled=false;setPanelStatus('ttsCustomStatus','Arrêt impossible : '+e.message,true)}});
 document.getElementById('ttsListenButton').addEventListener('click',()=>listenTts(document.getElementById('ttsCustomPlayer'),'ttsCustomStatus'));
+{const lb=document.getElementById('ttsListenButton'),cp=document.getElementById('ttsCustomPlayer');if(lb&&cp){const idle=lb.textContent;playGuard(cp);cp.addEventListener('play',()=>{lb.textContent='⏸ Pause'});cp.addEventListener('pause',()=>{lb.textContent=cp.ended?idle:'▶ Reprendre'});cp.addEventListener('ended',()=>{lb.textContent=idle})}}
 ['ttsText','ttsSpeed','ttsSpeedNum'].forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',ttsStaleCheck);el.addEventListener('change',ttsStaleCheck)});
 {const mb=document.getElementById('ttsMic'),st=document.getElementById('ttsCustomStatus'),tx=document.getElementById('ttsText');
  if(mb&&st&&tx)mb.addEventListener('click',()=>JarvisDictation.toggle(mb,tx,(m,err)=>{st.textContent=m;st.classList.toggle('error',!!err)}))}

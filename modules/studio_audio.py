@@ -20,7 +20,7 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "studio_audio", "name": "Studio audio", "icon": "🎚", "version": "1.5.2",
+MODULE = {"id": "studio_audio", "name": "Studio audio", "icon": "🎚", "version": "1.5.3",
           "title": "Studio audio — séparer, transcrire, nettoyer", "max_body": 150 * 1024 * 1024 + 65536}
 
 MAX_UPLOAD_BYTES = 150 * 1024 * 1024
@@ -2041,6 +2041,17 @@ def script_js():
 const BASE='/api/mod/studio_audio';
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const activeAudioUrls=[];window.addEventListener('beforeunload',()=>activeAudioUrls.forEach(url=>URL.revokeObjectURL(url)));
+const playerSet=new Set();
+function playGuard(a){playerSet.add(a);a.addEventListener('play',()=>playerSet.forEach(o=>{if(o!==a&&!o.paused)o.pause()}))}
+/* Règle de base : partout où il y a une lecture, le bouton devient ⏸ Pause (et ▶ Reprendre), un seul son à la fois. */
+function playToggle(btn,player,load,idle){idle=idle||'▶ Écouter';playGuard(player);
+  player.addEventListener('play',()=>{btn.textContent='⏸ Pause'});
+  player.addEventListener('pause',()=>{btn.textContent=player.ended?idle:'▶ Reprendre'});
+  player.addEventListener('ended',()=>{btn.textContent=idle});
+  btn.addEventListener('click',async()=>{
+    if(player.src&&!player.paused&&!player.ended){player.pause();return}
+    if(player.src&&player.paused&&!player.ended&&player.currentTime>0){await player.play().catch(()=>{});return}
+    await load()})}
 let audioTimer=null,audioBusyId=null;
 function audioKind(k){return k==='voix'?'Voix seule':k==='instrumental'?'Instrumental':k==='voix nettoyée'?'Voix nettoyée':k==='texte'?'Texte de la transcription':k==='sous-titres'?'Sous-titres (.srt)':'Fichier audio'}
 const AUDIO_TOOL_NAMES={separation:'Séparation',transcription:'Transcription',nettoyage:'Nettoyage de la voix'};
@@ -2054,7 +2065,8 @@ function audioRow(title,name,bytes,getBlob,saveFn,savedName){
  const row=el('div','voice-item');const t=el('div','voice-title');t.append(el('strong','',title));row.append(t);row.append(el('div','voice-meta',name+' · '+audioMb(bytes)));
  const player=el('audio','modal-audio hidden');player.controls=true;const pre=el('pre','panel-status hidden');pre.style.cssText='white-space:pre-wrap;max-height:240px;overflow:auto;margin:6px 0';const status=el('div','panel-status');const actions=el('div','voice-actions');
  const play=el('button','iconbtn',isText?'👁 Lire':'▶ Écouter');play.type='button';const dl=el('button','iconbtn','⬇ Télécharger');dl.type='button';
- play.addEventListener('click',async()=>{try{status.textContent='Chargement…';const blob=await getBlob();if(isText){const txt=await blob.text();pre.textContent=txt.length>6000?txt.slice(0,6000)+'\n… (suite dans le fichier)':txt;pre.classList.remove('hidden');status.textContent='';return}const url=URL.createObjectURL(blob);activeAudioUrls.push(url);player.src=url;player.classList.remove('hidden');await player.play().catch(()=>{});status.textContent=''}catch(e){status.textContent='Erreur : '+e.message}});
+ const loadAndPlay=async()=>{try{status.textContent='Chargement…';const blob=await getBlob();if(isText){const txt=await blob.text();pre.textContent=txt.length>6000?txt.slice(0,6000)+'\n… (suite dans le fichier)':txt;pre.classList.remove('hidden');status.textContent='';return}const url=URL.createObjectURL(blob);activeAudioUrls.push(url);player.src=url;player.classList.remove('hidden');await player.play().catch(()=>{});status.textContent=''}catch(e){status.textContent='Erreur : '+e.message}};
+ if(isText)play.addEventListener('click',loadAndPlay);else playToggle(play,player,loadAndPlay);
  dl.addEventListener('click',async()=>{try{const blob=await getBlob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}catch(e){status.textContent='Erreur : '+e.message}});
  actions.append(play,dl);
  if(saveFn){const sv=el('button','iconbtn',savedName?'✓ Sauvegardé':'💾 Sauvegarder');sv.type='button';sv.disabled=!!savedName;

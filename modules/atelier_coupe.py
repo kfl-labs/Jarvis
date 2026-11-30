@@ -29,7 +29,7 @@ import unicodedata
 import time
 import uuid
 
-MODULE = {"id": "atelier_coupe", "name": "Atelier de coupe", "icon": "✂", "version": "1.2.2",
+MODULE = {"id": "atelier_coupe", "name": "Atelier de coupe", "icon": "✂", "version": "1.2.3",
           "title": "Atelier de coupe — couper un son ou une vidéo", "max_body": 150 * 1024 * 1024 + 65536}
 
 MAX_UPLOAD_BYTES = 150 * 1024 * 1024
@@ -2014,6 +2014,17 @@ const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const S={ses:null,dur:0,vs:0,ve:0,peaks:[],a:0,b:0,audio:null,audioUrl:'',plan:null,raf:0,jobTimer:0,frameTimer:0,frameUrls:[null,null],engine:false,peakSeq:0};
 const urls=[];window.addEventListener('beforeunload',()=>urls.forEach(u=>URL.revokeObjectURL(u)));
+const playerSet=new Set();
+function playGuard(a){playerSet.add(a);a.addEventListener('play',()=>playerSet.forEach(o=>{if(o!==a&&!o.paused)o.pause()}))}
+/* Règle de base : partout où il y a une lecture, le bouton devient ⏸ Pause (et ▶ Reprendre), un seul son à la fois. */
+function playToggle(btn,player,load,idle){idle=idle||'▶ Écouter';playGuard(player);
+  player.addEventListener('play',()=>{btn.textContent='⏸ Pause'});
+  player.addEventListener('pause',()=>{btn.textContent=player.ended?idle:'▶ Reprendre'});
+  player.addEventListener('ended',()=>{btn.textContent=idle});
+  btn.addEventListener('click',async()=>{
+    if(player.src&&!player.paused&&!player.ended){player.pause();return}
+    if(player.src&&player.paused&&!player.ended&&player.currentTime>0){await player.play().catch(()=>{});return}
+    await load()})}
 function say(id,msg,err){const e=$(id);if(!e)return;e.textContent=msg;e.classList.toggle('error',!!err)}
 async function api(path,opt){const r=await fetch(BASE+path,opt);let d={};const ct=r.headers.get('Content-Type')||'';if(ct.indexOf('json')>=0){try{d=await r.json()}catch(e){}}if(!r.ok)throw new Error(d.error||'Échec ('+r.status+')');return d}
 const post=(path,obj)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj||{})});
@@ -2140,7 +2151,7 @@ $('cpToolSel').addEventListener('change',toolSwitch);$('cpTRun').addEventListene
 // ---------------------------------------------------------------- découpes enregistrées
 async function savedRefresh(){const box=$('cpSaved');try{const d=await api('/saved');box.replaceChildren();if(!d.saved.length){box.append(el('div','tiny-note','Aucune découpe pour l’instant.'));return}
  d.saved.forEach(f=>{const row=el('div','voice-item');row.append(el('strong','',f.name));row.append(el('div','voice-meta',f.date+' · '+mb(f.bytes)));const acts=el('div','voice-actions');
-  if(f.audio&&f.bytes<=100*1024*1024){const p=el('audio','modal-audio hidden');p.controls=true;const b=el('button','iconbtn','▶ Écouter');b.type='button';b.addEventListener('click',async()=>{try{const r=await fetch(BASE+'/savedfile?name='+encodeURIComponent(f.name));if(!r.ok)throw new Error('Fichier introuvable');const u=URL.createObjectURL(await r.blob());urls.push(u);p.src=u;p.classList.remove('hidden');p.play().catch(()=>{})}catch(e){say('cpExportStatus',e.message,true)}});acts.append(b);row.append(acts,p)}
+  if(f.audio&&f.bytes<=100*1024*1024){const p=el('audio','modal-audio hidden');p.controls=true;const b=el('button','iconbtn','▶ Écouter');b.type='button';playToggle(b,p,async()=>{try{const r=await fetch(BASE+'/savedfile?name='+encodeURIComponent(f.name));if(!r.ok)throw new Error('Fichier introuvable');const u=URL.createObjectURL(await r.blob());urls.push(u);p.src=u;p.classList.remove('hidden');p.play().catch(()=>{})}catch(e){say('cpExportStatus',e.message,true)}});acts.append(b);row.append(acts,p)}
   else if(S.windows){const b=el('button','iconbtn','▶ Ouvrir');b.type='button';b.addEventListener('click',()=>post('/open_result',{name:f.name}).catch(e=>say('cpExportStatus',e.message,true)));acts.append(b);row.append(acts)}
   box.append(row)})}catch(e){box.replaceChildren(el('div','tiny-note',e.message))}}
 $('cpSavedBox').addEventListener('toggle',()=>{if($('cpSavedBox').open)savedRefresh()});
