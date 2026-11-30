@@ -13,6 +13,10 @@ n'est JAMAIS publié : il est dans le .gitignore. Un exemple commenté est fourn
 * model_dirs : dossiers de modèles d'images (.safetensors) déjà présents sur la machine, lus sur place, jamais copiés (liste).
 * search_roots : dossiers où l'assistant Windows cherche des fichiers (liste ; vide = ton dossier utilisateur).
 * city      : ville de la météo rapide. `aliases` = écritures que la reconnaissance vocale confond avec le nom de la ville.
+* internet  : true / false = Jarvis peut / ne peut pas chercher sur Internet de lui-même (absent ou null : oui). C'est le bouton « Internet » du chat.
+* setup_done : false ou absent = les questions du premier démarrage (prénom, Internet, ville) n'ont pas encore été posées ; true = faites ou passées.
+              Une installation qui a déjà un prénom ou une ville ne les reçoit pas. Dire « configuration de départ » dans le chat les repose.
+* setup_step, setup_filled : avancement des questions en cours (écrits par Jarvis, à ne pas modifier).
 Depuis le chat : « ma ville est Lyon » (Jarvis cherche les coordonnées via le service gratuit Open-Meteo, sans clé),
 « appelle-moi Alex ». Rien n'est inventé : si la ville n'est pas trouvée, rien n'est enregistré.
 Bibliothèque standard uniquement.
@@ -28,6 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 DEFAULT_LABEL = "l'utilisateur"
+SETUP_STEPS = ("name", "internet", "city")          # V8.74 : questions du premier démarrage, dans cet ordre
 
 
 def path():
@@ -94,6 +99,7 @@ def search_roots():
 def load():
     """Réglages courants. Un fichier absent ou abîmé donne les valeurs par défaut (jamais d'exception)."""
     cfg = {"user_name": "", "data_root": "", "model_dirs": [], "search_roots": [],
+           "internet": None, "setup_done": None, "setup_step": "", "setup_filled": [],
            "city": {"name": "", "latitude": None, "longitude": None, "timezone": "auto", "aliases": []}}
     try:
         raw = json.loads(path().read_text(encoding="utf-8"))
@@ -105,6 +111,11 @@ def load():
     cfg["data_root"] = _clean_path(raw.get("data_root"))
     cfg["model_dirs"] = _clean_paths(raw.get("model_dirs"))
     cfg["search_roots"] = _clean_paths(raw.get("search_roots"))
+    cfg["internet"] = raw.get("internet") if isinstance(raw.get("internet"), bool) else None
+    cfg["setup_done"] = raw.get("setup_done") if isinstance(raw.get("setup_done"), bool) else None
+    cfg["setup_step"] = raw.get("setup_step") if raw.get("setup_step") in SETUP_STEPS else ""
+    filled = raw.get("setup_filled")
+    cfg["setup_filled"] = [x for x in filled if x in SETUP_STEPS] if isinstance(filled, list) else []
     city = raw.get("city")
     if isinstance(city, dict):
         try:
@@ -173,6 +184,55 @@ def set_city(name, latitude, longitude, timezone="auto", aliases=None):
                    "aliases": list(aliases) if aliases is not None else list(old.get("aliases", []))}
     save(cfg)
     return cfg["city"]
+
+
+# --------------------------------------------------------------------------------------------- premier démarrage (V8.74)
+def internet_allowed():
+    """Jarvis peut-il chercher sur Internet DE LUI-MÊME ? Oui tant que l'utilisateur ne l'a pas refusé (réglage absent = oui)."""
+    return load()["internet"] is not False
+
+
+def internet_decided():
+    """L'utilisateur a-t-il déjà répondu à la question sur Internet (ou touché au bouton) ?"""
+    return load()["internet"] is not None
+
+
+def set_internet(allowed):
+    cfg = load()
+    cfg["internet"] = bool(allowed)
+    save(cfg)
+    return cfg["internet"]
+
+
+def setup_needed():
+    """Faut-il poser les questions du premier démarrage ? Oui tant qu'elles n'ont pas été terminées ou passées (setup_done) ; une installation
+    déjà réglée (prénom ou ville connus, setup_done absent) ne les reçoit pas : l'utilisateur n'est jamais interrogé après coup."""
+    c = load()
+    if c["setup_step"]:
+        return True
+    if c["setup_done"] is True:
+        return False
+    if c["setup_done"] is None and (c["user_name"] or c["city"].get("name")):
+        return False
+    return True
+
+
+def setup_state():
+    c = load()
+    return {"step": c["setup_step"], "filled": list(c["setup_filled"]), "done": c["setup_done"]}
+
+
+def set_setup(step=None, done=None, filled=None):
+    """Avancement des questions : step (« » = aucune en cours), done (True : terminées ou passées ; False : à poser), filled (étapes déjà réglées par une phrase complète)."""
+    cfg = load()
+    if step is not None:
+        cfg["setup_step"] = step if step in SETUP_STEPS else ""
+    if done is not None:
+        cfg["setup_done"] = bool(done)
+    if filled is not None:
+        cfg["setup_filled"] = [x for x in filled if x in SETUP_STEPS]
+    save(cfg)
+    return setup_state()
 
 
 def geocode(query, opener=None, timeout=12):

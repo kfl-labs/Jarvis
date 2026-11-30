@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.73.4"
+VERSION = "8.74.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -260,8 +260,9 @@ window.fetch = function(url, options) {
 const messagesEl=document.getElementById('messages'),welcome=document.getElementById('welcome'),typing=document.getElementById('typing'),input=document.getElementById('messageInput'),sendButton=document.getElementById('sendButton');
 let busy=false;let currentConversationId=Number(localStorage.getItem("jarvis_conversation_id")||0);let conversations=[];let activeAudio=null;const activeAudioUrls=[];
 let followChat=true;
-// V8.54 : Internet est allumé par défaut (outil du chat : Jarvis cherche seulement quand il en a besoin). L'interrupteur est dans la barre latérale ; il revient allumé à chaque lancement.
-let webEnabled=true;
+// V8.54 : Internet est allumé par défaut (outil du chat : Jarvis cherche seulement quand il en a besoin). L'interrupteur est dans la barre latérale.
+// V8.74 : son état est mémorisé (question du premier démarrage, « coupe Internet », bouton) ; la page le relit au lancement.
+let webEnabled=true;let userInitial='';
 function internetRefresh(){
   const dot=document.getElementById('internetDot'),label=document.getElementById('internetText'),btn=document.getElementById('internetToggle');
   if(!dot||!label)return;
@@ -270,7 +271,22 @@ function internetRefresh(){
   label.textContent=!online?'Internet : hors ligne':(webEnabled?'Internet : activé':'Internet : désactivé');
   if(btn){btn.textContent=webEnabled?'⏻ Off':'⏻ On';btn.title=webEnabled?'Éteindre Internet : Jarvis répondra sans chercher sur le Web':'Rallumer Internet : Jarvis cherchera quand il en a besoin';btn.setAttribute('aria-pressed',String(webEnabled))}
 }
-document.getElementById('internetToggle').addEventListener('click',()=>{webEnabled=!webEnabled;internetRefresh()});
+document.getElementById('internetToggle').addEventListener('click',()=>{webEnabled=!webEnabled;internetRefresh();try{fetch('/api/internet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:webEnabled})}).catch(()=>{})}catch(e){}});
+function applySettings(s){
+  if(!s||typeof s!=='object')return;
+  if(typeof s.internet==='boolean'&&s.internet!==webEnabled){webEnabled=s.internet;internetRefresh()}
+  if(typeof s.initial==='string'){userInitial=s.initial;document.querySelectorAll('.message.user .avatar').forEach(a=>{a.textContent=userInitial||'👤'})}
+}
+async function syncSettings(){try{const r=await fetch('/api/setup');const s=await r.json();applySettings(s);return s}catch(e){return null}}
+async function maybeStartSetup(){
+  try{
+    const s=await syncSettings();
+    if(!s||!s.needed||s.step||messagesEl.querySelector('.message'))return;
+    const r=await fetch('/api/setup/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversation_id:currentConversationId})});
+    const d=await r.json();
+    if(r.ok&&d.reply)addMessage('assistant',d.reply);
+  }catch(e){}
+}
 function safeWebUrl(value){
   try{const u=new URL(String(value||''));return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch(e){return null;}
 }
@@ -436,7 +452,7 @@ function renderInline(target,text){
   target.append(document.createTextNode(source.slice(last)));
 }
 
-function addMessage(role,text,after){welcome.classList.add('hidden');const row=document.createElement('div');row.className='message '+(role==='user'?'user':'assistant');const avatar=document.createElement('div');avatar.className='avatar';avatar.textContent=role==='user'?'K':'J';const content=document.createElement('div');content.className='message-content';const bubble=document.createElement('div');bubble.className='bubble';renderSafeLinks(bubble,text);content.appendChild(bubble);if(role==='assistant'&&text.trim()&&!text.startsWith('Erreur :')&&!text.startsWith('Impossible de charger l’historique')){const actions=document.createElement('div');actions.className='message-actions';if(text.length>900||text.split('\n').length>16){bubble.classList.add('collapsed');const label='▾ Voir la suite ('+text.length+' caractères)';const mk=()=>{const b=document.createElement('button');b.type='button';b.className='iconbtn more-btn';b.textContent=label;return b};const top=mk(),more=mk();const bar=document.createElement('div');bar.className='fold-top';bar.append(top);content.insertBefore(bar,bubble);const flip=(fromBottom)=>{const c=bubble.classList.toggle('collapsed');top.textContent=more.textContent=c?label:'▴ Réduire';if(c&&fromBottom)row.scrollIntoView({block:'start',behavior:'smooth'})};top.addEventListener('click',()=>flip(false));more.addEventListener('click',()=>flip(true));actions.append(more)}const speak=document.createElement('button');speak.type='button';speak.className='iconbtn speak-btn';speak.textContent='🔊 Lire à voix haute';speak.title='Lecture à voix haute avec la voix choisie dans le menu (Microsoft ou voix clonée XTTS)';const status=document.createElement('span');status.className='speak-status';speak.addEventListener('click',()=>speakMessage(row.dataset.raw||text,speak,actions,status));actions.append(speak,status);content.append(actions)}row.dataset.raw=text;const del=document.createElement('button');del.type='button';del.className='msg-del';del.textContent='✕';del.title='Retirer ce message du fil (il disparaît aussi de la mémoire de Jarvis)';del.setAttribute('aria-label','Retirer ce message');del.addEventListener('click',e=>{e.stopPropagation();msgDelete(row)});content.appendChild(del);row.append(avatar,content);if(after&&after.isConnected)after.after(row);else messagesEl.insertBefore(row,typing);scrollBottom();return row}
+function addMessage(role,text,after){welcome.classList.add('hidden');const row=document.createElement('div');row.className='message '+(role==='user'?'user':'assistant');const avatar=document.createElement('div');avatar.className='avatar';avatar.textContent=role==='user'?(userInitial||'👤'):'J';const content=document.createElement('div');content.className='message-content';const bubble=document.createElement('div');bubble.className='bubble';renderSafeLinks(bubble,text);content.appendChild(bubble);if(role==='assistant'&&text.trim()&&!text.startsWith('Erreur :')&&!text.startsWith('Impossible de charger l’historique')){const actions=document.createElement('div');actions.className='message-actions';if(text.length>900||text.split('\n').length>16){bubble.classList.add('collapsed');const label='▾ Voir la suite ('+text.length+' caractères)';const mk=()=>{const b=document.createElement('button');b.type='button';b.className='iconbtn more-btn';b.textContent=label;return b};const top=mk(),more=mk();const bar=document.createElement('div');bar.className='fold-top';bar.append(top);content.insertBefore(bar,bubble);const flip=(fromBottom)=>{const c=bubble.classList.toggle('collapsed');top.textContent=more.textContent=c?label:'▴ Réduire';if(c&&fromBottom)row.scrollIntoView({block:'start',behavior:'smooth'})};top.addEventListener('click',()=>flip(false));more.addEventListener('click',()=>flip(true));actions.append(more)}const speak=document.createElement('button');speak.type='button';speak.className='iconbtn speak-btn';speak.textContent='🔊 Lire à voix haute';speak.title='Lecture à voix haute avec la voix choisie dans le menu (Microsoft ou voix clonée XTTS)';const status=document.createElement('span');status.className='speak-status';speak.addEventListener('click',()=>speakMessage(row.dataset.raw||text,speak,actions,status));actions.append(speak,status);content.append(actions)}row.dataset.raw=text;const del=document.createElement('button');del.type='button';del.className='msg-del';del.textContent='✕';del.title='Retirer ce message du fil (il disparaît aussi de la mémoire de Jarvis)';del.setAttribute('aria-label','Retirer ce message');del.addEventListener('click',e=>{e.stopPropagation();msgDelete(row)});content.appendChild(del);row.append(avatar,content);if(after&&after.isConnected)after.after(row);else messagesEl.insertBefore(row,typing);scrollBottom();return row}
 // V8.69 : ✕ sur chaque message (question ou réponse) : retiré tout de suite du fil ET de la base (donc de la mémoire de Jarvis). Pas de corbeille ni d'« annuler » (décision de l'utilisateur). Un message encore en attente d'envoi est simplement annulé.
 function msgDelete(row){
   const role=row.classList.contains('user')?'user':'assistant',raw=row.dataset.raw||'';
@@ -1301,7 +1317,7 @@ async function pumpSendQueue(){
       try{
         const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:job.text,conversation_id:job.cid,web_search:job.web})});
         const d=await r.json();if(!r.ok)throw new Error(d.error||'Erreur inconnue');
-        reply=d.reply;
+        reply=d.reply;if(d.settings)applySettings(d.settings);
         if(currentConversationId===job.cid){const answer=addMessage('assistant',d.reply,job.row);if(d.action)applyUiAction(d.action);const cardsShown=appendWebCards(d.web_cards,answer);appendWebSources(d.web_results,d.reply,job.text,answer,cardsShown);if(d.verify){const pending=verifyList(d,answer,job);if(voiceMode){const fixed=await Promise.race([pending,new Promise(res=>setTimeout(()=>res(null),12000))]);if(fixed)reply=fixed}else void pending}}
         await refreshConversations();
       }catch(e){
@@ -1580,7 +1596,7 @@ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventD
 function resizeInput(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,180)+'px'}input.addEventListener('input',resizeInput);
 document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>sendMessage(b.dataset.prompt)));
 document.getElementById('newChat').addEventListener('click',async()=>{try{await createConversation()}catch(e){alert(e.message)}});
-async function initChat(){try{const r=await fetch('/api/conversations');const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');conversations=d.conversations||[];if(!conversations.length){await createConversation();return}if(!conversations.some(c=>Number(c.id)===Number(currentConversationId)))currentConversationId=Number(conversations[0].id);localStorage.setItem('jarvis_conversation_id',String(currentConversationId));await refreshConversations();await loadHistory(currentConversationId)}catch(e){addMessage('assistant','Impossible de charger les conversations : '+e.message)}}
+async function initChat(){await syncSettings();try{const r=await fetch('/api/conversations');const d=await r.json();if(!r.ok)throw new Error(d.error||'Chargement impossible');conversations=d.conversations||[];if(!conversations.length){await createConversation();await maybeStartSetup();return}if(!conversations.some(c=>Number(c.id)===Number(currentConversationId)))currentConversationId=Number(conversations[0].id);localStorage.setItem('jarvis_conversation_id',String(currentConversationId));await refreshConversations();await loadHistory(currentConversationId);await maybeStartSetup()}catch(e){addMessage('assistant','Impossible de charger les conversations : '+e.message)}}
 initChat();checkStatus();setInterval(checkStatus,30000);
 setInterval(()=>{
   const clock=document.getElementById('localClock');
@@ -13684,6 +13700,368 @@ def _v850_config_route(message_text):
     return None
 
 
+# =====================================================================================================
+# V8.74.0 — PREMIER DÉMARRAGE : au tout premier lancement, Jarvis pose lui-même ses questions de base dans le chat (prénom, Internet, ville).
+#   • Une seule fois (jarvis_config.json : setup_done). Une installation déjà réglée (prénom ou ville connus) n'est JAMAIS interrogée après coup.
+#   • « passer » saute une question, « plus tard » arrête tout ; une vraie commande (« ouvre la calculatrice ») arrête les questions SANS être détournée
+#     (le dernier ordre gagne). Une phrase complète peut répondre à plusieurs questions (« je m'appelle Alex et j'habite à Lyon »).
+#   • Corrections ensuite, en phrases : « je ne m'appelle pas Paul, je m'appelle Pierre », « coupe Internet », « rallume Internet »,
+#     « configuration de départ » (repose les questions). Le bouton Internet du chat suit le réglage mémorisé.
+#   • Rien n'est inventé : ville introuvable ou service injoignable = rien d'enregistré, Jarvis le dit.
+# =====================================================================================================
+_V874_LOCK = threading.Lock()
+_V874_GREET = re.compile(r"^(?:ok |bon |alors )?(?:(?:bonjour|bonsoir|salut|hello|coucou|hey|yo|allo)(?:[ ,]+jarvis)?|jarvis)$")
+_V874_GREET_PREFIX = re.compile(r"^(?:(?:bonjour|bonsoir|salut|hello|coucou|hey)\b[ ,]*)?(?:jarvis\b[ ,]*)?")
+_V874_NAME_MOI = re.compile(r"^(?:ok |bon |alors )?moi c['’ ]est\s+([a-z'\-]{2,30}(?: [a-z'\-]{2,30})?)$")
+_V874_RESTART = re.compile(r"^(?:ok |bon |alors |jarvis )?(?:(?:refais|recommence|relance|reprends|repose|reviens a)(?:[- ]moi)? (?:la |ta |tes |les |mes )?"
+                           r"(?:configuration|reglages?|questions?|parametrage)(?: de depart| initiale?s?| du premier demarrage)?"
+                           r"|(?:la )?configuration de depart|pose[- ]moi (?:tes|les) questions(?: de depart)?)$")
+_V874_STOP = re.compile(r"^(?:ok |bon |alors )?(?:plus tard|pas maintenant|laisse(?:z)? tomber|laisse(?:z)? ca|annule(?:r)?(?: tout| les questions| la configuration)?|"
+                        r"arrete(?:r)?(?: les questions| la configuration)?|stoppe(?:r)? les questions|ca suffit|on arrete|non merci|merci ca ira)$")
+_V874_SKIP = re.compile(r"^(?:ok |bon |alors )?(?:passer?|je passe|passe|on passe|on verra|non|nan|nope|pas envie|sans reponse|ignore|je ne sais pas|aucune idee)"
+                        r"(?: cette question| celle[- ]la| cette etape)?$")
+_V874_YES = re.compile(r"^(?:ok |bon |alors )?(?:oui|ouais|yes|yep|ok|okay|d['’ ]accord|bien sur|volontiers|avec plaisir|vas[- ]y|allez[- ]y|c['’ ]est bon|"
+                       r"pas de souci|sans probleme|tout a fait|absolument|evidemment|tu peux|vous pouvez|autorise|active|allume)\b")
+_V874_NO = re.compile(r"^(?:ok |bon |alors )?(?:non|nan|nope|pas d['’ ]internet|sans internet|surtout pas|jamais|ne cherche pas|pas de recherche|pas question|"
+                      r"desactive|coupe|eteins|refuse|je prefere que non)\b")
+_V874_NEG = re.compile(r"\b(?:pas|non|jamais|sans|plus|ni|mais|seulement|uniquement|sauf)\b")
+_V874_NET_OFF = re.compile(r"^(?:ok |bon |alors |jarvis )?(?:(?:coupe|coupez|desactive|desactivez|eteins|eteignez|bloque|stoppe|ferme) (?:l['’ ]|le )?(?:acces (?:a |au |a l['’ ])?)?"
+                           r"(?:internet|le web)|(?:ne|n['’ ]) ?(?:cherche|va|vas|utilise|utilises) plus (?:sur |a |l['’ ])?(?:internet|le web)|(?:pas|plus) d['’ ]internet|"
+                           r"internet (?:off|coupe|desactive|eteint))$")
+_V874_NET_ON = re.compile(r"^(?:ok |bon |alors |jarvis )?(?:(?:rallume|rallumez|allume|allumez|active|activez|reactive|reactivez|remets?|remettez|autorise|autorisez) "
+                          r"(?:l['’ ]|le )?(?:acces (?:a |au |a l['’ ])?)?(?:internet|le web)|tu peux (?:de nouveau |a nouveau |encore )?(?:utiliser|chercher sur|aller sur) "
+                          r"(?:l['’ ])?(?:internet|le web)|internet (?:on|active|allume|rallume))$")
+_V874_NAME_FIX = re.compile(r"^(?:non[ ,]+)?(?P<neg>je ne m['’ ]appelle (?:pas|plus)|je m['’ ]appelle pas|ne m['’ ]appelle (?:pas|plus)|ce n['’ ]est pas|ce n['’ ]est plus|"
+                            r"c['’ ]est pas|mon prenom n['’ ]est pas)\s+(?P<old>[a-z'\-]{2,30})"
+                            r"(?:\s*[,;:]?\s*(?:mais\s+|c['’ ]est\s+|je m['’ ]appelle\s+|appelle[- ]moi\s+|plutot\s+|et\s+)?(?P<new>[a-z'\-]{2,30}(?: [a-z'\-]{2,30})?))?$")
+_V874_COMMAND_WORDS = frozenset((
+    "oui non ok okay bonjour bonsoir salut hello coucou hey allo merci jarvis jarvi rien personne moi toi quoi comment pourquoi quand qui que ou combien quel quelle quels "
+    "est suis fais fait dis donne ouvre ouvrir lance lancer cherche chercher trouve trouver montre affiche mets met joue ecris genere cree range lis lire envoie explique "
+    "aide liste ferme fermer regle reglages meteo heure date calculatrice internet ville prenom nom stop annule arrete peux pourrais veux voudrais sais as es vas va allume "
+    "eteins coupe active desactive passer passe plus tard bon bien super voila deja encore aussi alors donc "
+    "explore parle raconte resume traduis calcule compte appelle ecoute regarde prends prend demarre installe supprime efface copie deplace renomme trie classe compare verifie teste "
+    "corrige ameliore modifie change ajoute retire enleve sauvegarde enregistre imprime telecharge reponds redis repete continue commence finis termine reprends rappelle programme "
+    "planifie reserve achete vends partage note souviens oublie imagine decris analyse convertis fabrique construis dessine peins redige relis localise positionne demande besoin "
+    "je tu il elle on nous vous ils elles mon ma mes ton ta tes ce cet cette ces ca c'est j'ai j'aimerais j'aurais mail mails fichier fichiers dossier dossiers image images photo photos").split())
+_V874_VERB_PRONOUN = re.compile(r"^([a-z]+)-(?:moi|toi|nous|vous|lui|leur|le|la|les|y|en|tu|je|il|elle|on|ce|ca)$")
+
+
+def _v874_has_command_word(words):
+    """Un mot de commande (« ouvre », « lis-moi », « peux-tu », « météo »…) : ce n'est pas un prénom ni une ville."""
+    for w in words:
+        if w in _V874_COMMAND_WORDS:
+            return True
+        m = _V874_VERB_PRONOUN.match(w)
+        if m and (m.group(1) in _V874_COMMAND_WORDS or len(words) > 1 or w.endswith(("-moi", "-toi", "-tu", "-nous", "-vous"))):
+            return True
+    return False
+_V874_INTRO = ("Bonjour, je suis Jarvis. Je tourne entièrement sur ton PC. Avant de commencer, trois petites questions pour me régler "
+               "(« passer » saute une question, « plus tard » arrête tout ; je ne les pose qu'au premier lancement, et tu pourras tout changer ensuite).")
+_V874_QUESTIONS = {
+    "name": "1/3 — Comment dois-je t'appeler ? (ton prénom suffit)",
+    "internet": ("2/3 — Puis-je chercher sur Internet de moi-même quand ta question en a besoin (actualités, prix, faits récents) ? "
+                 "Seule la recherche part sur le web, pas tes fichiers. Si tu réponds non, je réponds avec ce que je sais et je ne cherche que si tu me le demandes. "
+                 "Réponds « oui » ou « non »."),
+    "city": ("3/3 — Dans quelle ville habites-tu ? Elle sert à la météo : pour trouver ses coordonnées, je contacte le service gratuit Open-Meteo, "
+             "qui reçoit seulement le nom de la ville. Dis « localise-moi » si tu préfères que j'utilise la position de Windows."),
+}
+
+
+def _v874_initial():
+    for ch in CFG.user_name():
+        if ch.isalnum():
+            return ch.upper()
+    return ""
+
+
+def _v874_settings():
+    """Ce que la page doit savoir après un changement de réglage : état du bouton Internet, initiale de l'utilisateur."""
+    return {"internet": bool(CFG.internet_allowed()), "initial": _v874_initial()}
+
+
+def _v874_has_history():
+    try:
+        with db_connect() as conn:
+            return conn.execute("SELECT 1 FROM chat_messages LIMIT 1").fetchone() is not None
+    except Exception:
+        return False
+
+
+def _v874_info():
+    """État du premier démarrage pour la page : les questions sont à poser si elles n'ont jamais été faites, qu'aucune n'est en cours
+    et que l'installation n'est pas déjà utilisée (un historique de conversations = installation existante)."""
+    st = CFG.setup_state()
+    needed = bool(CFG.setup_needed()) and not st["step"] and not (st["done"] is None and _v874_has_history())
+    info = {"needed": needed, "step": st["step"]}
+    info.update(_v874_settings())
+    return info
+
+
+def _v874_start(conversation_id):
+    """Écrit la première question dans la conversation (une seule fois, même si deux pages s'ouvrent en même temps). Renvoie le texte ou None."""
+    with _V874_LOCK:
+        if not conversation_exists(conversation_id) or not _v874_info()["needed"]:
+            return None
+        CFG.set_setup(step="name", done=False, filled=[])
+        text = _V874_INTRO + "\n\n" + _V874_QUESTIONS["name"]
+        save_message(conversation_id, "assistant", text)
+        return text
+
+
+def _v874_clauses(raw):
+    parts = re.split(r"[,;.!?]+|\s+(?:et|puis|mais|alors)\s+", str(raw or ""))
+    return [p.strip() for p in parts if p and p.strip()]
+
+
+def _v874_title(text):
+    text = re.sub(r"\s+", " ", str(text or "")).strip(" .,;:!?\"«»")
+    return text.title() if text == text.lower() else text            # « alex » -> « Alex » ; « McDonald » reste tel quel
+
+
+def _v874_slots(raw):
+    """Prénom et ville donnés en phrases complètes : « je m'appelle Alex et j'habite à Lyon »."""
+    got = {}
+    for clause in _v874_clauses(raw):
+        folded = _v849_fold(clause)
+        off = len(folded) - len(folded.lstrip())
+        n = folded.strip(" .,;:!?\"«»")
+        if not n:
+            continue
+        g = _V874_GREET_PREFIX.match(n)
+        if g and g.end():
+            off += g.end()
+            n = n[g.end():]
+        m = _V850_NAME_SET.search(n) or _V874_NAME_MOI.search(n)
+        if m and "name" not in got:
+            name = _v849_span(clause, off, m, 1)
+            words = name.split()
+            if 1 <= len(words) <= 2 and words[0].lower() not in _V850_NOT_A_NAME and words[0].lower() not in _V874_COMMAND_WORDS:
+                got["name"] = name
+            continue
+        m = _V850_CITY_SET.search(n)
+        if m and "city" not in got:
+            wanted = _v849_span(clause, off, m, 1)
+            if wanted and wanted.split()[0].lower() not in _V850_NOT_A_NAME:
+                got["city"] = wanted
+    return got
+
+
+def _v874_bare_name(raw):
+    """Réponse nue à « comment dois-je t'appeler ? » : un ou deux mots qui ne sont ni une commande ni un mot courant."""
+    text = re.sub(r"\s+", " ", str(raw or "")).strip(" .,;:!?\"«»")
+    words = _v849_fold(text).split(" ")
+    if not (1 <= len(words) <= 2) or str(raw or "").strip().endswith("?"):
+        return None
+    if any(not re.fullmatch(r"[a-z][a-z'\-]{1,24}", w) for w in words):
+        return None
+    if words[0] in _V850_NOT_A_NAME or _v874_has_command_word(words):
+        return None
+    return _v874_title(text)
+
+
+def _v874_bare_city(raw):
+    """Réponse nue à « dans quelle ville habites-tu ? » : un à cinq mots, aucun mot de commande (la recherche de la ville tranchera ensuite)."""
+    text = re.sub(r"\s+", " ", str(raw or "")).strip(" .,;:!?\"«»")
+    prep = re.match(r"^(?:a|en|dans|sur|pres de|vers)\s+(?=\S)", _v849_fold(text))
+    if prep:
+        text = text[prep.end():]                                        # « à Lyon » -> « Lyon »
+    words = _v849_fold(text).split(" ")
+    if not (1 <= len(words) <= 4) or len(text) > 50 or str(raw or "").strip().endswith("?"):
+        return None
+    if any(not re.fullmatch(r"[a-z][a-z'\-]*", w) for w in words) or _v874_has_command_word(words):
+        return None
+    return text
+
+
+def _v874_apply_name(name):
+    return "Enchanté, " + CFG.set_user_name(_v874_title(name)) + " !"
+
+
+def _v874_apply_city(wanted):
+    """(réussi, texte, injoignable) — rien n'est inventé : ville introuvable ou service injoignable = rien d'enregistré."""
+    try:
+        found = CFG.geocode(wanted)
+    except LookupError as exc:
+        return False, "Je n'ai pas pu régler ta ville : " + str(exc) + ". Rien n'a été enregistré.", "injoignable" in str(exc)
+    city = CFG.set_city(found["name"], found["latitude"], found["longitude"], found.get("timezone") or "auto")
+    where = ", ".join(x for x in (found.get("admin"), found.get("country")) if x)
+    return True, "C'est noté : ta ville est " + city["name"] + (" (" + where + ")" if where else "") + ". Je l'utiliserai pour la météo.", False
+
+
+def _v874_yesno(n):
+    """True / False pour un oui / un non net ; "?" si la phrase commence par oui mais se contredit (« oui mais seulement… ») ; None si ce n'est pas une réponse."""
+    if _V874_NO.search(n):
+        return False
+    if _V874_YES.search(n):
+        cleaned = re.sub(r"pas de (?:souci|probleme)|sans (?:souci|probleme)", "", n)
+        return "?" if _V874_NEG.search(cleaned) else True
+    return None
+
+
+def _v874_finish_text():
+    name, city = CFG.user_name(), CFG.city()
+    if CFG.internet_allowed():
+        net = "je peux chercher sur Internet de moi-même" + ("" if CFG.internet_decided() else " (réglage par défaut)")
+    else:
+        net = "je ne cherche sur Internet que si tu me le demandes"
+    parts = [("je t'appelle " + name) if name else "je ne connais pas ton prénom (dis « appelle-moi … »)", net,
+             ("ta ville est " + city["name"]) if city else "je ne connais pas ta ville (dis « ma ville est … »)"]
+    return ("C'est réglé : " + " ; ".join(parts) + ". Tu peux tout changer quand tu veux : « appelle-moi … », « ma ville est … », « coupe Internet » ou « rallume Internet ». "
+            "Pour refaire ces questions : « configuration de départ ». Que veux-tu faire ?")
+
+
+def _v874_dismiss():
+    """Une vraie commande arrive au lieu d'une réponse : les questions s'arrêtent, la commande suit son cours normal (le dernier ordre gagne)."""
+    CFG.set_setup(step="", done=True, filled=[])
+    return None
+
+
+def _v874_setup_route(conversation_id, message_text):
+    """Questions du premier démarrage. Renvoie le texte de réponse, ou None (la phrase suit alors le circuit habituel)."""
+    raw = str(message_text or "").strip()
+    n = _v849_fold(raw).strip(" .,;:!?\"«»")
+    if not n:
+        return None
+    state = CFG.setup_state()
+    step = state["step"]
+    if not step:
+        if len(n.split()) <= 8 and _V874_RESTART.search(n):
+            CFG.set_setup(step="name", done=False, filled=[])
+            return "D'accord, je repose mes questions de départ : tes réponses actuelles ne changent que si tu en donnes de nouvelles.\n\n" + _V874_QUESTIONS["name"]
+        return None
+    if len(raw) > 300:                                               # un long texte n'est pas une réponse
+        return _v874_dismiss()
+    yn = _v874_yesno(n) if step == "internet" else None
+    if yn is None and _V874_STOP.search(n):
+        CFG.set_setup(step="", done=True, filled=[])
+        return "D'accord, j'arrête les questions. Pour les refaire plus tard, dis « configuration de départ »."
+    filled = set(state["filled"])
+    decided, acks = set(), []
+    slots = _v874_slots(raw)
+    if "name" in slots:
+        acks.append(_v874_apply_name(slots["name"]))
+        decided.add("name")
+    if "city" in slots:
+        ok, text, _unreachable = _v874_apply_city(slots["city"])
+        acks.append(text)
+        if ok:
+            decided.add("city")
+    answered = bool(slots)
+    if step == "internet" and yn in (True, False):
+        CFG.set_internet(yn)
+        acks.append("D'accord : je peux chercher sur Internet de moi-même." if yn else
+                    "D'accord : je ne chercherai sur Internet que si tu me le demandes (« cherche sur Internet … »).")
+        decided.add("internet")
+        answered = True
+    if not slots and not answered:
+        if step == "internet" and yn == "?":
+            return "Je n'ai pas bien compris : réponds simplement « oui » ou « non » (ou « passer »)."
+        elif _V874_SKIP.search(n):
+            decided.add(step)
+            acks.append("D'accord, on passe.")
+            answered = True
+        elif step == "name":
+            cand = _v874_bare_name(raw)
+            if cand:
+                acks.append(_v874_apply_name(cand))
+                decided.add("name")
+                answered = True
+        elif step == "city":
+            if _V850_LOCATE.search(n) or _V850_LOCATE_IP.search(n) or _V850_CONFIRM_CITY.search(n):
+                res = _v850_config_route(raw)
+                text = res[1] if res else ""
+                if text:
+                    answered = True
+                    if text.startswith("C'est noté"):
+                        decided.add("city")
+                        acks.append(text)
+                    else:
+                        return text                                   # estimation à confirmer, ou échec : on attend la suite sans reposer la question
+            else:
+                cand = _v874_bare_city(raw)
+                if cand:
+                    ok, text, unreachable = _v874_apply_city(cand)
+                    answered = True
+                    if ok:
+                        decided.add("city")
+                        acks.append(text)
+                    elif unreachable:
+                        decided.add("city")
+                        acks.append(text + " Tu pourras dire « ma ville est … » quand la connexion marchera.")
+                    else:
+                        return text + " Redis-moi le nom de la ville (par exemple « Lyon, France »), ou dis « passer »."
+    if not answered:
+        if _V874_GREET.search(n):
+            return "Bonjour ! " + _V874_QUESTIONS[step]
+        return _v874_dismiss()
+    filled |= decided
+    order = CFG.SETUP_STEPS
+    nxt = next((s for s in order[order.index(step):] if s not in filled), None)
+    head = " ".join(acks)
+    if nxt is None:
+        CFG.set_setup(step="", done=True, filled=[])
+        return head + "\n\n" + _v874_finish_text()
+    CFG.set_setup(step=nxt, filled=sorted(filled))
+    return head + "\n\n" + _V874_QUESTIONS[nxt]
+
+
+def _v874_internet_route(message_text):
+    """« coupe Internet » / « rallume Internet » : réglage mémorisé, c'est aussi celui du bouton Internet du chat."""
+    n = _v849_fold(message_text).strip(" .,;:!?\"«»")
+    if not n or len(n.split()) > 8:
+        return None
+    if _V874_NET_OFF.search(n):
+        CFG.set_internet(False)
+        return ("D'accord : j'ai coupé Internet. Je ne cherche plus sur le web de moi-même ; si tu me le demandes (« cherche sur Internet … »), je le fais pour cette demande-là. "
+                "Le bouton Internet du chat suit ce réglage. Dis « rallume Internet » pour le remettre.")
+    if _V874_NET_ON.search(n):
+        CFG.set_internet(True)
+        return "D'accord : j'ai rallumé Internet. Je chercherai sur le web quand ta question en a besoin."
+    return None
+
+
+def _v874_name_fix(message_text):
+    """« Je ne m'appelle pas Paul, je m'appelle Pierre » : correction du prénom (sans devoir dire « appelle-moi »)."""
+    raw = str(message_text or "").strip()
+    folded = _v849_fold(raw)
+    n = folded.strip(" .,;:!?\"«»")
+    if not n or len(n.split()) > 10:
+        return None
+    off = len(folded) - len(folded.lstrip())
+    m = _V874_NAME_FIX.search(n)
+    if m:
+        old = m.group("old")
+        if m.group("neg").startswith(("ce n", "c'est", "c est")) and old != _v849_fold(CFG.user_name()):
+            return None                                              # « ce n'est pas grave » : on ne touche au prénom que s'il s'agit bien du prénom actuel
+        new = _v849_span(raw, off, m, "new") if m.group("new") else ""
+        words = new.split()
+        if words and len(words) <= 2 and words[0].lower() not in _V850_NOT_A_NAME and words[0].lower() not in _V874_COMMAND_WORDS:
+            return "D'accord, je t'appellerai " + CFG.set_user_name(_v874_title(new)) + " (et plus " + _v874_title(_v849_span(raw, off, m, "old")) + ")."
+        return "D'accord. Comment dois-je t'appeler ? Dis « appelle-moi » suivi du prénom que tu préfères."
+    if n.startswith("non"):
+        m = _V850_NAME_SET.search(re.sub(r"^non[ ,]+", "", n))
+        if m:
+            tail = re.sub(r"^non[ ,]+", "", n)
+            shift = len(n) - len(tail)
+            name = re.sub(r"\s+", " ", raw[off + shift + m.start(1):off + shift + m.end(1)]).strip(" .,:;!?\"«»")
+            words = name.split()
+            if words and len(words) <= 2 and words[0].lower() not in _V850_NOT_A_NAME and words[0].lower() not in _V874_COMMAND_WORDS:
+                return "D'accord, je t'appellerai " + CFG.set_user_name(_v874_title(name)) + "."
+    return None
+
+
+def _v874_route(conversation_id, message_text):
+    """Point d'entrée du chat : questions du premier démarrage, Internet, correction du prénom. Renvoie un texte ou None."""
+    message_text = re.sub(r"^\s*jarvis\s*[,;:]?\s+(?=\S)", "", str(message_text or ""), flags=re.I)       # « Jarvis, coupe Internet »
+    reply = _v874_setup_route(conversation_id, message_text)
+    if reply is not None:
+        return reply
+    reply = _v874_internet_route(message_text)
+    if reply is not None:
+        return reply
+    return _v874_name_fix(message_text)
+
+
 _V849_NOTICE = ("\n\n💡 Mode réflexion : je discute avec toi sans rien lancer et je tiens une fiche de projet. Dis « montre la fiche » pour la voir, "
                 "« passe à l'Atelier de code » quand tu es prêt, ou « quitte la réflexion » pour revenir aux commandes.")
 
@@ -13897,6 +14275,8 @@ class Handler(BaseHTTPRequestHandler):
             snap = _gpu_snapshot()
             snap["text"] = _gpu_text(snap)
             self._send(200, snap)
+        elif path == "/api/setup":
+            self._send(200, _v874_info())
         elif path == "/api/idea":
             try:
                 _cid = int((parse_qs(urlsplit(self.path).query).get("conversation_id") or ["0"])[0])
@@ -14044,6 +14424,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(201, {"ok": True, "conversation": conv})
             return
 
+        if path == "/api/setup/start":                        # V8.74 : la page demande la première question (une seule fois)
+            try:
+                _setup_cid = int(data.get("conversation_id", 0))
+            except (TypeError, ValueError):
+                _setup_cid = 0
+            self._send(200, {"reply": _v874_start(_setup_cid)})
+            return
+
+        if path == "/api/internet":                           # V8.74 : le bouton Internet de la page mémorise son état
+            if not isinstance(data.get("enabled"), bool):
+                self._send(400, {"error": "Valeur invalide."})
+                return
+            self._send(200, {"internet": CFG.set_internet(data["enabled"])})
+            return
+
         if path == "/api/voice/event":
             try:
                 _v869_voice_event(data)
@@ -14134,6 +14529,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"reply": reply, "model": OLLAMA_MODEL, "conversation_id": conversation_id, "web_results": []})
                 return
             _stop_reset()
+            try:
+                _setup = _v874_route(conversation_id, message_text)       # V8.74 : questions du premier démarrage, « coupe Internet », « je ne m'appelle pas X »
+            except Exception as setup_exc:
+                _setup = None
+                log_intent_diagnostic("", "premier_demarrage_erreur", type(setup_exc).__name__ + ": " + str(setup_exc)[:160])
+            if _setup is not None:
+                save_message(conversation_id, "assistant", _setup)
+                self._send(200, {"reply": _setup, "model": OLLAMA_MODEL, "conversation_id": conversation_id, "web_results": [], "settings": _v874_settings()})
+                return
             _pf = _garde_fold(message_text)
             if len(message_text) < 120 and _PROOF_RE.search(_pf) and not re.search(r"\b(?:fichiers?|mails?|courriels?|boite)\b", _pf):
                 reply = proof_chat_text()
@@ -14196,7 +14600,7 @@ class Handler(BaseHTTPRequestHandler):
                 log_intent_diagnostic("", "mode_reflexion_erreur", type(idea_exc).__name__ + ": " + str(idea_exc)[:160])
             if _idea and _idea[0] == "reply":
                 save_message(conversation_id, "assistant", _idea[1])
-                self._send(200, {"reply": _idea[1], "model": OLLAMA_MODEL, "conversation_id": conversation_id, "web_results": []})
+                self._send(200, {"reply": _idea[1], "model": OLLAMA_MODEL, "conversation_id": conversation_id, "web_results": [], "settings": _v874_settings()})
                 return
             _idea_fiche = _idea[1] if _idea else None
             _hold_local = None

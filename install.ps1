@@ -339,7 +339,7 @@ New-Item -ItemType Directory -Force -Path $data | Out-Null
 $cfg = Join-Path $Racine "jarvis_config.json"
 if (-not (Test-Path $cfg) -and -not $env:JARVIS_CONFIG) {
     Copy-Item (Join-Path $Racine "config.example.json") $cfg
-    Warn "jarvis_config.json cree depuis l'exemple (prenom Alex, ville Lyon) : dis a Jarvis 'appelle-moi <ton prenom>' et 'ma ville est <ta ville>', ou modifie le fichier."
+    Warn "jarvis_config.json cree (sans prenom ni ville) : au premier demarrage, Jarvis te pose ses questions de base (prenom, Internet, ville) ; tu pourras tout changer ensuite en le disant dans le chat."
 }
 Ok "donnees : $data"
 

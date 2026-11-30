@@ -60,14 +60,16 @@ par défaut : le dossier `data` du projet), `-Raccourci`, `-Navigateur`, `-Cuda`
 
 ## Premiers pas
 
-Essayez, à la voix ou au clavier : « Quelle est la météo de Nantes ? », « Ouvre la calculatrice », « Liste-moi tous mes disques », « Génère-moi l'image d'un phare au coucher du soleil »,
+Au premier lancement, Jarvis commence par vous poser trois questions de réglage (prénom, Internet, ville) : répondez-y, ou dites « passer ». Puis essayez, à la voix ou au clavier : « Quelle est la météo de Nantes ? », « Ouvre la calculatrice », « Liste-moi tous mes disques », « Génère-moi l'image d'un phare au coucher du soleil »,
 « Explore le site wikipedia.org ». En mode réflexion (dites « Réfléchissons à une idée »), demandez si quelque chose est faisable : Jarvis distingue
 ce qu'il sait faire maintenant, ce qui demanderait quelque chose en plus, et ce qui est interdit.
 
 ## Réglages (aucune donnée personnelle dans le code)
 
-Copiez `config.example.json` en `jarvis_config.json` (jamais publié) et indiquez votre prénom et votre ville, ou dites-le simplement à Jarvis dans le chat :
-« ma ville est Nantes » et « appelle-moi <votre prénom> ». Autres réglages : `data_root` (dossier des données et moteurs), `model_dirs` (dossiers de modèles d'images existants, lus sur place)
+Au tout premier lancement, Jarvis vous pose lui-même trois questions dans le chat : votre prénom, s'il peut chercher sur Internet de lui-même, et votre ville (pour la météo).
+« passer » saute une question, « plus tard » arrête tout ; elles ne sont posées qu'une fois. Ensuite, chaque réglage se change en le disant : « appelle-moi <votre prénom> »,
+« je ne m'appelle pas X, je m'appelle Y », « ma ville est Nantes », « coupe Internet » / « rallume Internet » ; « configuration de départ » repose les questions.
+Ces réglages sont dans `jarvis_config.json` (jamais publié ; `config.example.json` montre sa forme). Autres réglages : `data_root` (dossier des données et moteurs), `model_dirs` (dossiers de modèles d'images existants, lus sur place)
 et `search_roots` (dossiers que l'assistant Windows peut parcourir ; par défaut : votre dossier utilisateur). La météo fonctionne pour n'importe quelle ville ; si Jarvis ne sait pas où vous êtes, il le demande.
 
 ## Choisir un modèle
