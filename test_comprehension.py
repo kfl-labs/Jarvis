@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.73.4")
+        self.assertEqual(J.VERSION, "8.74.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.73.4")
+        self.assertEqual(J.VERSION, "8.74.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.73.4")
+        self.assertEqual(J.VERSION, "8.74.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -10895,7 +10895,7 @@ class V8500Reglages(unittest.TestCase):
 
     def test_16_exemple_de_reglages_valide(self):
         data = json.load(open(os.path.join(HERE, "config.example.json"), encoding="utf-8"))
-        self.assertEqual(set(data), {"user_name", "city", "data_root", "model_dirs", "search_roots"})
+        self.assertEqual(set(data), {"user_name", "city", "data_root", "model_dirs", "search_roots", "internet", "setup_done"})
         self.assertEqual(set(data["city"]), {"name", "latitude", "longitude", "timezone", "aliases"})
 
 
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.73.4")
+        self.assertEqual(J.VERSION, "8.74.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.73.4")
+        self.assertEqual(J.VERSION, "8.74.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.73.4"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.74.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -22510,3 +22510,454 @@ class V0873AtelierSansLimiteDeTemps(unittest.TestCase):
         self.assertNotIn("indique l\\'échéance en minutes", source); self.assertNotIn("obligatoire pour « Créer et lancer »", source)
         self.assertIn("vide = aucune limite de temps", source); self.assertIn("Échéance (facultative)", source)
         self.assertEqual(self.A.MODULE["version"], "1.7.0")
+
+
+class V0874PremierDemarrage(unittest.TestCase):
+    """V8.74.0 — au PREMIER démarrage Jarvis pose ses questions de base (prénom, Internet, ville) ; une seule fois ; jamais à une installation déjà réglée ;
+    « passer » / « plus tard » ; une vraie commande n'est jamais détournée ; corrections en phrases (« je ne m'appelle pas Paul, je m'appelle Pierre », « coupe Internet »)."""
+
+    CITIES = {"poitiers": ("Poitiers", 46.58, 0.34, "Vienne"), "lyon": ("Lyon", 45.76, 4.83, "Rhône"), "la rochelle": ("La Rochelle", 46.16, -1.15, "Charente-Maritime"),
+              "nantes": ("Nantes", 47.21, -1.55, "Loire-Atlantique")}
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_v874_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        saved_env = os.environ.get("JARVIS_CONFIG")
+        os.environ["JARVIS_CONFIG"] = str(self.tmp / "jarvis_config.json")
+        self.addCleanup(lambda: os.environ.__setitem__("JARVIS_CONFIG", saved_env) if saved_env is not None else os.environ.pop("JARVIS_CONFIG", None))
+        saved_db = J.DB_PATH
+        J.DB_PATH = self.tmp / "t.sqlite3"; J.init_db(); self.addCleanup(setattr, J, "DB_PATH", saved_db)
+        made = J.create_conversation("t"); self.cid = made["id"] if isinstance(made, dict) else made
+        self.cfg = J.CFG
+        self.geo_calls = []
+        self.unreachable = False
+        saved_geo = self.cfg.geocode; self.addCleanup(setattr, self.cfg, "geocode", saved_geo)
+
+        def geo(query, **kwargs):
+            self.geo_calls.append(query)
+            if self.unreachable:
+                raise LookupError("service de recherche de villes injoignable (OSError)")
+            key = str(query).split(",")[0].strip().lower()
+            if key not in self.CITIES:
+                raise LookupError("aucune ville trouvée pour « " + str(query) + " »")
+            name, lat, lon, admin = self.CITIES[key]
+            return {"name": name, "latitude": lat, "longitude": lon, "timezone": "Europe/Paris", "country": "France", "admin": admin}
+        self.cfg.geocode = geo
+
+    def say(self, message):
+        return J._v874_route(self.cid, message)
+
+    def start(self):
+        text = J._v874_start(self.cid)
+        self.assertIsNotNone(text); return text
+
+    def state(self):
+        return self.cfg.setup_state()
+
+    # ------------------------------------------------------------------ réglages et décision « premier démarrage ou pas »
+    def test_01_le_fichier_decide_si_les_questions_sont_a_poser(self):
+        self.assertTrue(self.cfg.setup_needed()); self.assertTrue(self.cfg.internet_allowed()); self.assertFalse(self.cfg.internet_decided())
+        cfgfile = self.tmp / "jarvis_config.json"
+        for content, needed in (('{"user_name": "Alex"}', False), ('{"city": {"name": "Lyon", "latitude": 45.7, "longitude": 4.8}}', False),
+                                ('{"setup_done": true}', False), ('{"setup_done": false, "user_name": "Alex"}', True), ('{"setup_done": true, "user_name": ""}', False),
+                                ('{"setup_step": "city", "user_name": "Alex"}', True), ('{}', True)):
+            cfgfile.write_text(content, encoding="utf-8")
+            self.assertEqual(self.cfg.setup_needed(), needed, content)
+
+    def test_02_valeurs_abimees_ne_plantent_jamais(self):
+        (self.tmp / "jarvis_config.json").write_text('{"internet": "oui", "setup_done": "non", "setup_step": "zzz", "setup_filled": "x"}', encoding="utf-8")
+        self.assertTrue(self.cfg.internet_allowed()); self.assertFalse(self.cfg.internet_decided())
+        self.assertEqual(self.state(), {"step": "", "filled": [], "done": None})
+        (self.tmp / "jarvis_config.json").write_text('{"setup_filled": ["name", "zzz", 3]}', encoding="utf-8")
+        self.assertEqual(self.state()["filled"], ["name"])
+
+    def test_03_internet_se_memorise_sans_toucher_au_reste(self):
+        self.cfg.set_user_name("Alex"); self.cfg.set_city("Lyon", 45.7, 4.8)
+        self.assertFalse(self.cfg.set_internet(False)); self.assertFalse(self.cfg.internet_allowed()); self.assertTrue(self.cfg.internet_decided())
+        self.assertEqual((self.cfg.user_name(), self.cfg.city()["name"]), ("Alex", "Lyon"))
+        self.cfg.set_internet(True); self.assertTrue(self.cfg.internet_allowed())
+        self.assertEqual([p.name for p in self.tmp.iterdir() if p.name.startswith(".jarvis_config_")], [], "aucun fichier temporaire oublié")
+
+    def test_04_la_premiere_question_est_posee_une_seule_fois(self):
+        text = self.start()
+        self.assertIn("Bonjour, je suis Jarvis", text); self.assertIn("1/3", text); self.assertIn("passer", text); self.assertIn("plus tard", text)
+        self.assertEqual(self.state()["step"], "name")
+        self.assertIsNone(J._v874_start(self.cid), "deuxième page ouverte : pas de seconde question")
+        self.assertEqual([m["content"] for m in J.read_history(self.cid) if m["role"] == "assistant"], [text])
+        info = J._v874_info(); self.assertFalse(info["needed"]); self.assertEqual(info["step"], "name")
+
+    def test_05_une_installation_deja_utilisee_n_est_jamais_interrogee(self):
+        J.save_message(self.cid, "user", "Bonjour"); J.save_message(self.cid, "assistant", "Salut")
+        self.assertFalse(J._v874_info()["needed"], "des conversations existent : installation en service")
+        self.assertIsNone(J._v874_start(self.cid)); self.assertEqual(self.state()["step"], "")
+        self.cfg.set_setup(done=False)                                                   # l'utilisateur le DEMANDE (« configuration de départ ») : l'historique n'empêche rien
+        self.assertTrue(J._v874_info()["needed"])
+        self.cfg.set_setup(done=True); self.assertFalse(J._v874_info()["needed"])
+
+    def test_06_une_installation_reglee_n_est_pas_interrogee(self):
+        self.cfg.set_user_name("Jules")
+        self.assertFalse(J._v874_info()["needed"]); self.assertIsNone(J._v874_start(self.cid))
+        self.assertEqual(self.say("Bonjour"), None)
+
+    # ------------------------------------------------------------------ le parcours
+    def test_07_parcours_complet(self):
+        self.start()
+        r = self.say("Jules")
+        self.assertIn("Enchanté, Jules !", r); self.assertIn("2/3", r); self.assertEqual(self.cfg.user_name(), "Jules"); self.assertEqual(self.state()["step"], "internet")
+        r = self.say("Oui")
+        self.assertIn("je peux chercher sur Internet de moi-même", r); self.assertIn("3/3", r); self.assertTrue(self.cfg.internet_decided()); self.assertTrue(self.cfg.internet_allowed())
+        r = self.say("Poitiers")
+        self.assertIn("ta ville est Poitiers (Vienne, France)", r); self.assertIn("C'est réglé", r); self.assertIn("je t'appelle Jules", r)
+        self.assertIn("configuration de départ", r)
+        self.assertEqual(self.cfg.city()["name"], "Poitiers"); self.assertEqual(self.state(), {"step": "", "filled": [], "done": True})
+        self.assertFalse(self.cfg.setup_needed())
+        self.assertIsNone(self.say("Bonjour"), "après les questions, plus rien n'est intercepté"); self.assertIsNone(self.say("Jules"))
+
+    def test_08_internet_non_est_memorise_et_dit_honnetement(self):
+        self.start(); self.say("Paul")
+        r = self.say("Non")
+        self.assertIn("que si tu me le demandes", r); self.assertFalse(self.cfg.internet_allowed()); self.assertTrue(self.cfg.internet_decided())
+        r = self.say("Lyon")
+        self.assertIn("je ne cherche sur Internet que si tu me le demandes", r)
+
+    def test_09_une_phrase_complete_repond_a_plusieurs_questions(self):
+        self.start()
+        r = self.say("Je m'appelle Alex et j'habite à Poitiers")
+        self.assertIn("Enchanté, Alex !", r); self.assertIn("ta ville est Poitiers", r); self.assertIn("2/3", r); self.assertNotIn("3/3", r)
+        self.assertEqual(self.state()["step"], "internet"); self.assertEqual(self.state()["filled"], ["city", "name"])
+        r = self.say("oui")
+        self.assertIn("C'est réglé", r, "la ville est déjà donnée : on ne la redemande pas"); self.assertEqual(self.geo_calls, ["Poitiers"])
+
+    def test_10_les_formes_de_prenom(self):
+        for said, expected in (("jules", "Jules"), ("Jean-Pierre", "Jean-Pierre"), ("Marie Claire", "Marie Claire"), ("moi c'est Léa", "Léa"), ("Bonjour, je m'appelle Paul", "Paul"),
+                               ("appelle-moi Zoé", "Zoé"), ("Tu peux m'appeler Max", "Max"), ("mon prénom c'est Hugo", "Hugo"), ("Alex.", "Alex")):
+            self.cfg.set_setup(step="name", done=False, filled=[]); self.cfg.set_user_name("x")
+            r = self.say(said)
+            self.assertIn("Enchanté, " + expected + " !", r or "", said); self.assertEqual(self.cfg.user_name(), expected, said)
+
+    def test_11_la_ville_en_reponse_nue_et_en_phrase(self):
+        for said, expected in (("Poitiers", "Poitiers"), ("la rochelle", "La Rochelle"), ("J'habite à Nantes", "Nantes"), ("ma ville est Lyon", "Lyon"), ("à Lyon", "Lyon")):
+            self.cfg.set_setup(step="city", done=False, filled=["name", "internet"])
+            r = self.say(said)
+            self.assertIn("ta ville est " + expected, r or "", said); self.assertEqual(self.cfg.city()["name"], expected, said)
+
+    def test_12_ville_introuvable_ou_service_coupe_rien_n_est_invente(self):
+        self.cfg.set_setup(step="city", done=False, filled=["name", "internet"])
+        r = self.say("Xyzzy")
+        self.assertIn("Rien n'a été enregistré", r); self.assertIn("passer", r); self.assertIsNone(self.cfg.city()); self.assertEqual(self.state()["step"], "city")
+        self.unreachable = True
+        r = self.say("Poitiers")
+        self.assertIn("injoignable", r); self.assertIn("quand la connexion marchera", r); self.assertIn("C'est réglé", r); self.assertIsNone(self.cfg.city())
+        self.assertEqual(self.state()["step"], ""); self.assertTrue(self.state()["done"])
+
+    def test_13_localise_moi_utilise_le_circuit_existant(self):
+        saved = self.cfg.windows_position; self.addCleanup(setattr, self.cfg, "windows_position", saved)
+        self.cfg.windows_position = lambda *a, **k: (46.58, 0.34)
+        self.cfg.set_setup(step="city", done=False, filled=["name", "internet"])
+        r = self.say("Localise-moi")
+        self.assertIn("position d'après Windows", r); self.assertIn("C'est réglé", r); self.assertEqual(self.cfg.city()["name"], "Ma position")
+        self.cfg.windows_position = lambda *a, **k: (_ for _ in ()).throw(LookupError("la localisation est désactivée dans Windows"))
+        self.cfg.set_setup(step="city", done=False, filled=["name", "internet"])
+        r = self.say("Localise-moi")
+        self.assertIn("désactivée", r); self.assertEqual(self.state()["step"], "city", "échec : la question reste ouverte"); self.assertNotIn("C'est réglé", r)
+
+    # ------------------------------------------------------------------ passer, arrêter, ne pas détourner
+    def test_14_passer_saute_chaque_question(self):
+        self.start()
+        r = self.say("passer"); self.assertIn("on passe", r); self.assertIn("2/3", r)
+        r = self.say("Je passe"); self.assertIn("3/3", r)
+        r = self.say("on verra")
+        self.assertIn("C'est réglé", r); self.assertIn("je ne connais pas ton prénom", r); self.assertIn("réglage par défaut", r); self.assertIn("je ne connais pas ta ville", r)
+        self.assertEqual((self.cfg.user_name(), self.cfg.city(), self.cfg.internet_decided()), ("", None, False)); self.assertFalse(self.cfg.setup_needed())
+
+    def test_15_plus_tard_arrete_tout_et_non_merci_depend_de_la_question(self):
+        self.start(); r = self.say("plus tard")
+        self.assertIn("j'arrête les questions", r); self.assertEqual(self.state(), {"step": "", "filled": [], "done": True}); self.assertEqual(self.cfg.user_name(), "")
+        self.cfg.set_setup(step="name", done=False); self.assertIn("j'arrête", self.say("non merci"))
+        self.cfg.set_setup(step="internet", done=False); r = self.say("non merci")
+        self.assertIn("que si tu me le demandes", r); self.assertFalse(self.cfg.internet_allowed()); self.assertEqual(self.state()["step"], "city")
+
+    def test_16_une_vraie_commande_n_est_jamais_detournee(self):
+        for step in ("name", "internet", "city"):
+            for command in ("Ouvre la calculatrice", "Quelle est la météo de Nantes ?", "Peux-tu ouvrir le Bloc-notes", "Range mes téléchargements", "Lis-moi le dernier mail",
+                            "Génère une image d'un phare", "Quelle heure est-il ?", "Explique-moi comment fonctionne la mémoire", "Écris un script Python qui trie des fichiers"):
+                self.cfg.set_setup(step=step, done=False, filled=[]); self.cfg.set_user_name("x")
+                before = (self.cfg.user_name(), self.cfg.city(), self.cfg.internet_allowed())
+                self.geo_calls.clear()
+                self.assertIsNone(self.say(command), step + " / " + command)
+                self.assertEqual(self.state(), {"step": "", "filled": [], "done": True}, "les questions s'arrêtent : " + step + " / " + command)
+                self.assertEqual((self.cfg.user_name(), self.cfg.city(), self.cfg.internet_allowed()), before, "rien n'est enregistré : " + command)
+                self.assertEqual(self.geo_calls, [], "aucune recherche de ville pour une commande : " + command)
+
+    def test_17_une_salutation_repose_la_question_sans_rien_changer(self):
+        self.start()
+        for hello in ("Bonjour", "salut Jarvis", "Coucou", "Jarvis"):
+            r = self.say(hello)
+            self.assertTrue(r.startswith("Bonjour ! ") and "1/3" in r, hello); self.assertEqual(self.state()["step"], "name"); self.assertEqual(self.cfg.user_name(), "")
+
+    def test_18_les_reponses_ambigues_sur_internet(self):
+        self.cfg.set_setup(step="internet", done=False, filled=["name"])
+        for said in ("oui mais seulement si je te le demande", "oui mais pas pour les mails", "non mais oui pour l'actualité"):
+            if said.startswith("non"):
+                continue
+            r = self.say(said)
+            self.assertIn("réponds simplement « oui » ou « non »", r, said); self.assertFalse(self.cfg.internet_decided(), said); self.assertEqual(self.state()["step"], "internet")
+        for said in ("oui, pas de souci", "Oui vas-y", "d'accord", "bien sûr", "ok", "Avec plaisir"):
+            self.cfg.set_setup(step="internet", done=False, filled=["name"]); self.cfg.set_internet(False)
+            self.say(said); self.assertTrue(self.cfg.internet_allowed(), said)
+        for said in ("non", "Non merci", "pas d'internet", "sans internet", "surtout pas", "je préfère que non"):
+            self.cfg.set_setup(step="internet", done=False, filled=["name"]); self.cfg.set_internet(True)
+            self.say(said); self.assertFalse(self.cfg.internet_allowed(), said)
+
+    def test_19_un_long_texte_n_est_pas_une_reponse(self):
+        self.start()
+        self.assertIsNone(self.say("Alors voilà " + "bla " * 100)); self.assertEqual(self.state()["step"], "")
+
+    def test_20_configuration_de_depart_repose_les_questions(self):
+        self.cfg.set_user_name("Alex"); self.cfg.set_setup(done=True)
+        for said in ("configuration de départ", "Refais la configuration de départ", "recommence la configuration", "repose-moi tes questions de départ", "Jarvis, refais la configuration"):
+            self.cfg.set_setup(step="", done=True)
+            r = self.say(said)
+            self.assertIn("1/3", r or "", said); self.assertEqual(self.state()["step"], "name", said)
+        self.say("Paul"); self.assertEqual(self.cfg.user_name(), "Paul")
+        for said in ("configuration", "ma configuration est bizarre", "montre la configuration"):
+            self.cfg.set_setup(step="", done=True); self.assertIsNone(self.say(said), said)
+
+    # ------------------------------------------------------------------ Internet et prénom en phrases, à tout moment
+    def test_21_coupe_et_rallume_internet(self):
+        for said in ("coupe Internet", "Désactive Internet", "éteins internet", "Coupe l'accès à Internet", "ne cherche plus sur internet", "pas d'internet", "Jarvis, coupe Internet"):
+            self.cfg.set_internet(True)
+            r = self.say(said); self.assertIn("j'ai coupé Internet", r or "", said); self.assertFalse(self.cfg.internet_allowed(), said)
+        for said in ("rallume Internet", "Active Internet", "allume internet", "Réactive internet", "remets internet", "tu peux utiliser Internet", "internet on"):
+            self.cfg.set_internet(False)
+            r = self.say(said); self.assertIn("j'ai rallumé Internet", r or "", said); self.assertTrue(self.cfg.internet_allowed(), said)
+        for said in ("active internet explorer", "coupe internet explorer et ouvre le bloc-notes", "Cherche sur Internet le prix des pommes", "tu peux chercher sur internet la météo de Nantes",
+                     "Internet est lent aujourd'hui", "Est-ce que tu as Internet ?"):
+            self.cfg.set_internet(True); self.assertIsNone(self.say(said), said); self.assertTrue(self.cfg.internet_allowed(), said)
+
+    def test_22_corriger_son_prenom_en_une_phrase(self):
+        for said, expected in (("Je ne m'appelle pas Paul, je m'appelle Pierre", "Pierre"), ("Je ne m'appelle pas Paul mais Pierre", "Pierre"), ("Je m'appelle pas Paul, c'est Pierre", "Pierre"),
+                               ("Non, appelle-moi Pierre", "Pierre"), ("Ce n'est pas Paul, c'est Pierre", "Pierre"), ("ne m'appelle pas Paul, appelle-moi Pierre", "Pierre"),
+                               ("Je ne m'appelle pas Paul, je m'appelle Élodie", "Élodie"), ("Non, je m'appelle Léa", "Léa")):
+            self.cfg.set_user_name("Paul")
+            r = self.say(said)
+            self.assertIn("je t'appellerai " + expected, r or "", said); self.assertEqual(self.cfg.user_name(), expected, said)
+        self.cfg.set_user_name("Paul")
+        r = self.say("Je ne m'appelle pas Paul"); self.assertIn("Comment dois-je t'appeler", r); self.assertEqual(self.cfg.user_name(), "Paul")
+        for said in ("Ce n'est pas grave, c'est bon", "Ce n'est pas Marie, c'est Léa", "C'est pas faux", "Non, ouvre la calculatrice", "Non merci"):
+            self.assertIsNone(self.say(said), said); self.assertEqual(self.cfg.user_name(), "Paul", said)
+
+    def test_23_ce_que_la_page_doit_savoir(self):
+        self.assertEqual(J._v874_settings(), {"internet": True, "initial": ""})
+        self.cfg.set_user_name("jules"); self.assertEqual(J._v874_settings()["initial"], "J")
+        self.cfg.set_user_name("élodie"); self.assertEqual(J._v874_settings()["initial"], "É")
+        self.cfg.set_user_name("  <>  x"); self.assertEqual(J._v874_settings()["initial"], "X")
+        self.cfg.set_internet(False); self.assertFalse(J._v874_settings()["internet"])
+
+    def test_24_l_installateur_cree_une_configuration_qui_declenche_les_questions(self):
+        example = pathlib.Path(HERE) / "config.example.json"; installer = pathlib.Path(HERE) / "install.ps1"
+        if not example.is_file() or not installer.is_file():
+            self.skipTest("disposition du paquet absente")
+        (self.tmp / "jarvis_config.json").write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertTrue(self.cfg.setup_needed(), "la configuration copiée par l'installateur ne doit contenir ni prénom ni ville")
+        self.assertEqual((self.cfg.user_name(), self.cfg.city()), ("", None))
+        self.assertTrue(J._v874_info()["needed"])
+        text = installer.read_text(encoding="utf-8-sig")
+        self.assertNotIn("prenom Alex, ville Lyon", text); self.assertIn("premier demarrage", text)
+
+    def test_25_aucun_prenom_ni_ville_ne_fuit_dans_la_configuration_d_un_autre(self):
+        self.start(); self.say("Jules"); self.say("oui"); self.say("Poitiers")
+        raw = json.loads((self.tmp / "jarvis_config.json").read_text(encoding="utf-8"))
+        self.assertEqual((raw["user_name"], raw["city"]["name"], raw["internet"], raw["setup_done"], raw["setup_step"]), ("Jules", "Poitiers", True, True, ""))
+        self.assertEqual(sorted(k for k in raw if k not in ("user_name", "city", "internet", "setup_done", "setup_step", "setup_filled", "data_root", "model_dirs", "search_roots")), [])
+
+
+class V0874PremierDemarrageServeur(unittest.TestCase):
+    """V8.74.0 — le serveur réel : /api/setup, /api/setup/start, /api/internet et /api/chat (réponses du premier démarrage, commande qui n'est pas détournée)."""
+
+    def setUp(self):
+        import http.server, tempfile, http.client
+        self.http = http.client
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_v874s_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        saved_env = os.environ.get("JARVIS_CONFIG")
+        os.environ["JARVIS_CONFIG"] = str(self.tmp / "jarvis_config.json")
+        self.addCleanup(lambda: os.environ.__setitem__("JARVIS_CONFIG", saved_env) if saved_env is not None else os.environ.pop("JARVIS_CONFIG", None))
+        saved = (J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS)
+        J.DB_PATH = self.tmp / "t.sqlite3"; J.init_db(); J.Handler.log_message = lambda self, *a, **k: None
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        self.port = srv.server_address[1]
+        J.ALLOWED_HOSTS = {"127.0.0.1:%d" % self.port}; J.ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % self.port}
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def done():
+            srv.shutdown(); srv.server_close(); J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS = saved
+        self.addCleanup(done)
+        saved_geo = J.CFG.geocode; self.addCleanup(setattr, J.CFG, "geocode", saved_geo)
+        J.CFG.geocode = lambda q, **k: {"name": "Poitiers", "latitude": 46.58, "longitude": 0.34, "timezone": "Europe/Paris", "country": "France", "admin": "Vienne"}
+        self.cid = J.create_conversation("t")["id"]
+
+    def call(self, method, path, body=None):
+        conn = self.http.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        headers = {"X-Jarvis-Token": J.SESSION_TOKEN, "Content-Type": "application/json"}
+        conn.request(method, path, body=json.dumps(body).encode("utf-8") if body is not None else None, headers=headers)
+        r = conn.getresponse(); data = json.loads(r.read().decode("utf-8")); conn.close()
+        return r.status, data
+
+    def chat(self, message):
+        status, data = self.call("POST", "/api/chat", {"message": message, "conversation_id": self.cid})
+        self.assertEqual(status, 200, data); return data
+
+    def test_01_etat_demarrage_internet_et_initiale(self):
+        status, info = self.call("GET", "/api/setup")
+        self.assertEqual(status, 200); self.assertEqual(info, {"needed": True, "step": "", "internet": True, "initial": ""})
+        status, data = self.call("POST", "/api/setup/start", {"conversation_id": self.cid})
+        self.assertEqual(status, 200); self.assertIn("1/3", data["reply"])
+        status, data2 = self.call("POST", "/api/setup/start", {"conversation_id": self.cid}); self.assertIsNone(data2["reply"])
+        status, info = self.call("GET", "/api/setup"); self.assertEqual((info["needed"], info["step"]), (False, "name"))
+        status, hist = self.call("GET", "/api/history?conversation_id=%d" % self.cid)
+        self.assertEqual([m["role"] for m in hist["messages"]], ["assistant"])
+
+    def test_02_le_parcours_par_le_chat_et_les_reglages_renvoyes_a_la_page(self):
+        self.call("POST", "/api/setup/start", {"conversation_id": self.cid})
+        d = self.chat("Jules"); self.assertIn("Enchanté, Jules !", d["reply"]); self.assertEqual(d["settings"], {"internet": True, "initial": "J"})
+        d = self.chat("non"); self.assertEqual(d["settings"], {"internet": False, "initial": "J"}); self.assertIn("3/3", d["reply"])
+        d = self.chat("Poitiers"); self.assertIn("C'est réglé", d["reply"]); self.assertEqual(d["web_results"], [])
+        status, info = self.call("GET", "/api/setup"); self.assertEqual(info, {"needed": False, "step": "", "internet": False, "initial": "J"})
+        hist = self.call("GET", "/api/history?conversation_id=%d" % self.cid)[1]["messages"]
+        self.assertEqual([m["role"] for m in hist], ["assistant", "user", "assistant", "user", "assistant", "user", "assistant"])
+
+    def test_03_une_commande_pendant_les_questions_suit_son_cours(self):
+        self.call("POST", "/api/setup/start", {"conversation_id": self.cid})
+        d = self.chat("Quelle heure est-il ?")
+        self.assertRegex(d["reply"], r"^Il est \d\d h \d\d\.$"); self.assertNotIn("settings", d)
+        status, info = self.call("GET", "/api/setup"); self.assertEqual((info["needed"], info["step"]), (False, ""))
+        self.assertEqual(J.CFG.user_name(), "")
+
+    def test_04_le_bouton_internet_memorise_son_etat(self):
+        status, data = self.call("POST", "/api/internet", {"enabled": False}); self.assertEqual((status, data), (200, {"internet": False}))
+        self.assertFalse(J.CFG.internet_allowed()); self.assertFalse(self.call("GET", "/api/setup")[1]["internet"])
+        self.call("POST", "/api/internet", {"enabled": True}); self.assertTrue(J.CFG.internet_allowed())
+        for bad in ({"enabled": "oui"}, {}, {"enabled": 1}):
+            status, data = self.call("POST", "/api/internet", bad); self.assertEqual(status, 400, bad)
+
+    def test_05_coupe_internet_par_le_chat_met_la_page_a_jour(self):
+        d = self.chat("coupe Internet"); self.assertIn("j'ai coupé Internet", d["reply"]); self.assertFalse(d["settings"]["internet"]); self.assertFalse(J.CFG.internet_allowed())
+        d = self.chat("rallume Internet"); self.assertTrue(d["settings"]["internet"])
+
+    def test_06_les_routes_exigent_le_jeton(self):
+        for method, path, body in (("GET", "/api/setup", None), ("POST", "/api/setup/start", {"conversation_id": self.cid}), ("POST", "/api/internet", {"enabled": False})):
+            conn = self.http.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request(method, path, body=json.dumps(body).encode("utf-8") if body is not None else None, headers={"Content-Type": "application/json"})
+            r = conn.getresponse(); r.read(); conn.close()
+            self.assertEqual(r.status, 403, path)
+        self.assertTrue(J.CFG.internet_allowed())
+
+
+class V0874PremierDemarrageNavigateur(unittest.TestCase):
+    """V8.74.0 — dans un vrai navigateur, sur une configuration VIERGE : Jarvis pose la première question tout seul, on répond au clavier, le bouton Internet et l'initiale suivent."""
+
+    def open_page(self, config=None):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("Playwright absent")
+        import http.server, tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_v874n_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        saved_env = os.environ.get("JARVIS_CONFIG")
+        os.environ["JARVIS_CONFIG"] = str(self.tmp / "jarvis_config.json")
+        self.addCleanup(lambda: os.environ.__setitem__("JARVIS_CONFIG", saved_env) if saved_env is not None else os.environ.pop("JARVIS_CONFIG", None))
+        if config is not None:
+            (self.tmp / "jarvis_config.json").write_text(json.dumps(config), encoding="utf-8")
+        saved = (J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS)
+        J.DB_PATH = self.tmp / "t.sqlite3"; J.init_db(); J.Handler.log_message = lambda self, *a, **k: None
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        port = srv.server_address[1]
+        J.ALLOWED_HOSTS = {"127.0.0.1:%d" % port}; J.ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % port}
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def done():
+            srv.shutdown(); srv.server_close(); J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS = saved
+        self.addCleanup(done)
+        saved_geo = J.CFG.geocode; self.addCleanup(setattr, J.CFG, "geocode", saved_geo)
+        J.CFG.geocode = lambda q, **k: {"name": "Poitiers", "latitude": 46.58, "longitude": 0.34, "timezone": "Europe/Paris", "country": "France", "admin": "Vienne"}
+        pw = sync_playwright().start(); self.addCleanup(pw.stop)
+        try:
+            browser = pw.chromium.launch()
+        except Exception as exc:
+            self.skipTest("Chromium ne démarre pas : " + str(exc))
+        self.addCleanup(browser.close)
+        self.ctx = browser.new_context(); self.addCleanup(self.ctx.close)
+        page = self.ctx.new_page()
+        self.errors = []
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.url = "http://127.0.0.1:%d/" % port
+        page.goto(self.url)
+        page.wait_for_selector("#messageInput")
+        return page
+
+    def ask(self, page, text, expect_assistants):
+        page.fill("#messageInput", text); page.click("#sendButton")
+        page.wait_for_function("n=>document.querySelectorAll('.message.assistant').length>=n", arg=expect_assistants, timeout=20000)
+
+    def texts(self, page):
+        return page.evaluate("()=>[...document.querySelectorAll('.message')].map(m=>m.className.replace('message ','')+': '+m.querySelector('.bubble').textContent)")
+
+    def test_01_la_premiere_question_arrive_toute_seule_puis_le_parcours(self):
+        page = self.open_page()
+        page.wait_for_function("()=>document.querySelectorAll('.message.assistant').length>=1", timeout=15000)
+        first = self.texts(page)[0]
+        self.assertTrue(first.startswith("assistant: Bonjour, je suis Jarvis") and "1/3" in first, first)
+        self.assertTrue(page.evaluate("()=>document.getElementById('welcome').classList.contains('hidden')"), "l'écran d'accueil laisse la place à la question")
+        self.ask(page, "Jules", 2)
+        self.assertIn("Enchanté, Jules !", self.texts(page)[-1])
+        self.assertEqual(page.evaluate("()=>document.querySelector('.message.user .avatar').textContent"), "J", "l'initiale du prénom, plus une lettre écrite en dur")
+        self.ask(page, "non", 3)
+        self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : désactivé")
+        self.assertEqual(page.evaluate("()=>document.getElementById('internetToggle').textContent"), "⏻ On")
+        self.ask(page, "Poitiers", 4)
+        self.assertIn("C'est réglé", self.texts(page)[-1]); self.assertEqual(self.errors, [])
+        self.assertEqual((J.CFG.user_name(), J.CFG.city()["name"], J.CFG.internet_allowed()), ("Jules", "Poitiers", False))
+
+    def test_02_apres_rechargement_rien_n_est_reposé_et_les_reglages_sont_retrouves(self):
+        page = self.open_page()
+        page.wait_for_function("()=>document.querySelectorAll('.message.assistant').length>=1", timeout=15000)
+        self.ask(page, "Jules", 2); self.ask(page, "non", 3); self.ask(page, "Poitiers", 4)
+        before = self.texts(page)
+        page.reload(); page.wait_for_selector("#messageInput")
+        page.wait_for_function("n=>document.querySelectorAll('.message').length>=n", arg=len(before), timeout=15000); page.wait_for_timeout(600)
+        self.assertEqual(self.texts(page), before, "aucune question reposée")
+        self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : désactivé", "le bouton Internet a retenu la réponse")
+        self.assertEqual(page.evaluate("()=>[...document.querySelectorAll('.message.user .avatar')].map(a=>a.textContent).join('')"), "JJJ")
+        page.evaluate("()=>createConversation()"); page.wait_for_timeout(800)
+        self.assertEqual(page.evaluate("()=>document.querySelectorAll('.message').length"), 0, "une nouvelle conversation reste vide : les questions ne reviennent pas")
+        self.assertEqual(self.errors, [])
+
+    def test_03_installation_deja_reglee_aucune_question(self):
+        page = self.open_page({"user_name": "Léa", "city": {"name": "Lyon", "latitude": 45.7, "longitude": 4.8, "timezone": "Europe/Paris", "aliases": []}})
+        page.wait_for_timeout(1200)
+        self.assertEqual(page.evaluate("()=>document.querySelectorAll('.message').length"), 0)
+        self.assertFalse(page.evaluate("()=>document.getElementById('welcome').classList.contains('hidden')"))
+        self.assertEqual(J.CFG.setup_state()["step"], ""); self.assertEqual(self.errors, [])
+
+    def test_04_le_bouton_internet_memorise_et_l_initiale_par_defaut(self):
+        page = self.open_page({"user_name": "", "setup_done": True})
+        page.wait_for_timeout(600)
+        page.click("#internetToggle"); page.wait_for_timeout(500)
+        self.assertFalse(J.CFG.internet_allowed()); self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : désactivé")
+        page.reload(); page.wait_for_selector("#messageInput"); page.wait_for_timeout(600)
+        self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : désactivé", "retenu après rechargement")
+        page.click("#internetToggle"); page.wait_for_timeout(500)
+        self.assertTrue(J.CFG.internet_allowed())
+        self.ask(page, "Quelle heure est-il ?", 1)
+        self.assertEqual(page.evaluate("()=>document.querySelector('.message.user .avatar').textContent"), "👤", "sans prénom : une icône neutre, jamais la lettre d'un autre")
+        self.ask(page, "appelle-moi Zoé", 2)
+        self.assertEqual(page.evaluate("()=>document.querySelector('.message.user .avatar').textContent"), "Z", "l'initiale suit un changement de prénom, messages déjà affichés compris")
+        self.assertEqual(self.errors, [])
+
+    def test_05_la_commande_coupe_internet_suit_le_bouton(self):
+        page = self.open_page({"user_name": "Léa", "setup_done": True})
+        page.wait_for_timeout(600)
+        self.ask(page, "coupe Internet", 1)
+        self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : désactivé")
+        self.ask(page, "rallume Internet", 2)
+        self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : activé"); self.assertEqual(self.errors, [])

@@ -60,14 +60,16 @@ default: the project's `data` folder), `-Raccourci`, `-Navigateur`, `-Cuda`, `-S
 
 ## First steps
 
-Try, by voice or text: "Quelle est la météo de Nantes ?", "Ouvre la calculatrice", "Liste-moi tous mes disques", "Génère-moi l'image d'un phare au coucher du soleil",
+At the first launch, Jarvis starts by asking three setup questions (first name, Internet, city): answer them, or say "passer". Then try, by voice or text: "Quelle est la météo de Nantes ?", "Ouvre la calculatrice", "Liste-moi tous mes disques", "Génère-moi l'image d'un phare au coucher du soleil",
 "Explore le site wikipedia.org". In reflection mode (say "Réfléchissons à une idée"), ask whether something is feasible: Jarvis separates
 what it can do now, what would need something extra, and what is forbidden. The interface and the answers are in French.
 
 ## Configuration (no personal data in the code)
 
-Copy `config.example.json` to `jarvis_config.json` (never published) and set your first name and your city, or just tell Jarvis in the chat:
-"ma ville est Nantes" and "appelle-moi <your name>". Other settings: `data_root` (data and engines folder), `model_dirs` (existing image-model folders, read in place)
+At its very first launch, Jarvis asks three questions itself in the chat: your first name, whether it may search the Internet on its own, and your city (for the weather).
+"passer" skips a question, "plus tard" stops them all; they are asked only once. Afterwards each setting is changed by saying it: "appelle-moi <your name>",
+"je ne m'appelle pas X, je m'appelle Y", "ma ville est Nantes", "coupe Internet" / "rallume Internet"; "configuration de départ" asks the questions again.
+These settings live in `jarvis_config.json` (never published; `config.example.json` shows its shape). Other settings: `data_root` (data and engines folder), `model_dirs` (existing image-model folders, read in place)
 and `search_roots` (folders the Windows assistant may search; default: your user folder). Weather works for any city; if Jarvis does not know where you are, it asks.
 
 ## Choosing a model
