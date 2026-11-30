@@ -235,25 +235,56 @@ def set_setup(step=None, done=None, filled=None):
     return setup_state()
 
 
-def geocode(query, opener=None, timeout=12):
-    """Cherche une ville (Open-Meteo, gratuit, sans clé). Retourne {name, latitude, longitude, timezone, country, admin} ou lève LookupError."""
+def _fold_name(value):
+    import unicodedata
+    text = unicodedata.normalize("NFKD", str(value or "").lower())
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in text if not unicodedata.combining(c))).strip()
+
+
+def geocode(query, opener=None, timeout=12, postcode=None):
+    """Cherche une ville (Open-Meteo, gratuit, sans clé). Retourne {name, latitude, longitude, timezone, country, admin, postcode, postcode_unverified} ou lève LookupError.
+    V8.74.1 : `postcode` (code postal à 5 chiffres, facultatif) départage les communes qui portent le même nom (« Saint-Rémy » : plusieurs dizaines en France).
+    Le code est confirmé quand une réponse du service le porte (`postcode` rempli) ; sinon on prend la première réponse et on le dit (`postcode_unverified` rempli).
+    Un code postal seul (query = « 79410 ») est accepté : le service sait chercher par code postal."""
     query = _clean_name(query)
+    postcode = re.sub(r"\D", "", str(postcode or ""))
+    postcode = postcode if len(postcode) == 5 else ""
+    code_only = False
+    if len(query) < 2 and postcode:
+        query, postcode, code_only = postcode, "", True
     if len(query) < 2:
         raise LookupError("nom de ville trop court")
-    url = GEOCODING_URL + "?" + urllib.parse.urlencode({"name": query, "count": 1, "language": "fr", "format": "json"})
-    request = urllib.request.Request(url, headers={"User-Agent": "JarvisLocal/1.0"})
-    try:
-        with (opener or urllib.request.urlopen)(request, timeout=timeout) as response:
-            data = json.load(response)
-    except Exception as exc:                                  # réseau coupé, service indisponible, réponse illisible
-        raise LookupError("service de recherche de villes injoignable (" + exc.__class__.__name__ + ")") from exc
-    results = data.get("results") if isinstance(data, dict) else None
-    if not results:
-        raise LookupError("aucune ville trouvée pour « " + query + " »")
-    r = results[0]
+
+    def fetch(name, count):
+        url = GEOCODING_URL + "?" + urllib.parse.urlencode({"name": name, "count": count, "language": "fr", "format": "json"})
+        request = urllib.request.Request(url, headers={"User-Agent": "JarvisLocal/1.0"})
+        try:
+            with (opener or urllib.request.urlopen)(request, timeout=timeout) as response:
+                data = json.load(response)
+        except Exception as exc:                                  # réseau coupé, service indisponible, réponse illisible
+            raise LookupError("service de recherche de villes injoignable (" + exc.__class__.__name__ + ")") from exc
+        found = data.get("results") if isinstance(data, dict) else None
+        return [r for r in found if isinstance(r, dict) and "latitude" in r and "longitude" in r] if isinstance(found, list) else []
+
+    def has_code(r):
+        codes = r.get("postcodes")
+        return isinstance(codes, list) and postcode in [re.sub(r"\D", "", str(c)) for c in codes]
+
+    results = fetch(query, 20 if postcode else 1)
+    r, verified = (results[0] if results else None), False
+    if postcode:
+        match = next((x for x in results if has_code(x)), None)
+        if match is None:                                         # la commune est peut-être au-delà des 20 premières réponses : on cherche aussi par le code postal
+            wanted = _fold_name(query)
+            match = next((x for x in fetch(postcode, 20) if has_code(x) and _fold_name(x.get("name")) == wanted), None)
+        if match is not None:
+            r, verified = match, True
+    if r is None:
+        raise LookupError("aucune ville trouvée pour « " + query + " »" + (" (code postal " + postcode + ")" if postcode else ""))
     return {"name": _clean_name(r.get("name")) or query, "latitude": float(r["latitude"]), "longitude": float(r["longitude"]),
             "timezone": _clean_name(r.get("timezone"), 40) or "auto", "country": _clean_name(r.get("country"), 40),
-            "admin": _clean_name(r.get("admin1"), 40)}
+            "admin": _clean_name(r.get("admin1"), 40), "postcode": postcode if verified else "",
+            "postcode_unverified": postcode if postcode and not verified else "", "code_seul": code_only}
 
 
 # --------------------------------------------------------------------------------------------- position de l'ordinateur

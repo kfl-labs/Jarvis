@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.74.0")
+        self.assertEqual(J.VERSION, "8.74.1")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.74.0")
+        self.assertEqual(J.VERSION, "8.74.1")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.74.0")
+        self.assertEqual(J.VERSION, "8.74.1")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.74.0")
+        self.assertEqual(J.VERSION, "8.74.1")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.74.0")
+        self.assertEqual(J.VERSION, "8.74.1")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.74.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.74.1"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -22961,3 +22961,189 @@ class V0874PremierDemarrageNavigateur(unittest.TestCase):
         self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : désactivé")
         self.ask(page, "rallume Internet", 2)
         self.assertEqual(page.evaluate("()=>document.getElementById('internetText').textContent"), "Internet : activé"); self.assertEqual(self.errors, [])
+
+
+class V08741VilleEtCodePostal(unittest.TestCase):
+    """V8.74.1 — « Saint-Rémy. 79 410. » dicté au premier démarrage n'était pas pris pour une ville (digits + point) : il partait en recherche web et la ville restait celle d'avant.
+    Désormais le code postal est reconnu (avec ou sans espace, point, virgule, parenthèses), départage les communes du même nom, et n'est affiché que s'il est CONFIRMÉ."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_v8741_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        saved_env = os.environ.get("JARVIS_CONFIG")
+        os.environ["JARVIS_CONFIG"] = str(self.tmp / "jarvis_config.json")
+        self.addCleanup(lambda: os.environ.__setitem__("JARVIS_CONFIG", saved_env) if saved_env is not None else os.environ.pop("JARVIS_CONFIG", None))
+        saved_db = J.DB_PATH
+        J.DB_PATH = self.tmp / "t.sqlite3"; J.init_db(); self.addCleanup(setattr, J, "DB_PATH", saved_db)
+        made = J.create_conversation("t"); self.cid = made["id"] if isinstance(made, dict) else made
+        self.cfg = J.CFG
+        self.calls = []
+        saved_geo = self.cfg.geocode; self.addCleanup(setattr, self.cfg, "geocode", saved_geo); self.real_geocode = saved_geo
+
+        def geo(query, postcode=None, **kwargs):
+            self.calls.append((query, postcode))
+            key = str(query).strip().lower()
+            if key == "saint-rémy":
+                ok = postcode == "79410"
+                return {"name": "Saint-Rémy", "latitude": 46.36, "longitude": -0.30, "timezone": "Europe/Paris", "country": "France", "admin": "Nouvelle-Aquitaine",
+                        "postcode": "79410" if ok else "", "postcode_unverified": postcode if postcode and not ok else "", "code_seul": False}
+            if key == "79410":
+                return {"name": "Saint-Rémy", "latitude": 46.36, "longitude": -0.30, "timezone": "Europe/Paris", "country": "France", "admin": "Nouvelle-Aquitaine",
+                        "postcode": "", "postcode_unverified": "", "code_seul": True}
+            if key == "lyon":
+                return {"name": "Lyon", "latitude": 45.76, "longitude": 4.83, "timezone": "Europe/Paris", "country": "France", "admin": "Rhône"}
+            raise LookupError("aucune ville trouvée pour « " + str(query) + " »")
+        self.cfg.geocode = geo
+
+    def say(self, text):
+        return J._v874_route(self.cid, text)
+
+    def test_01_decoupe_du_code_postal(self):
+        for text, want in (("Saint-Rémy. 79 410.", ("Saint-Rémy", "79410")), ("79410 Saint-Rémy", ("Saint-Rémy", "79410")), ("Saint-Rémy (79410)", ("Saint-Rémy", "79410")),
+                           ("Saint-Rémy, 79410", ("Saint-Rémy", "79410")), ("Lyon", ("Lyon", "")), ("79410", ("", "79410")), ("12 rue de la Paix", ("12 rue de la Paix", "")),
+                           ("00123", ("00123", "")), ("1234", ("1234", "")), ("99999", ("99999", ""))):
+            self.assertEqual(J._v874_split_postcode(text), want, text)
+
+    def test_02_reponse_nue_avec_code_postal(self):
+        self.assertEqual(J._v874_bare_city("Saint-Rémy. 79 410."), "Saint-Rémy 79410")
+        self.assertEqual(J._v874_bare_city("79410"), "79410")
+        self.assertEqual(J._v874_bare_city("à Lyon"), "Lyon")
+        for cmd in ("Ouvre la calculatrice 79410", "Lis-moi le dernier mail 79410"):
+            self.assertIsNone(J._v874_bare_city(cmd), cmd)
+
+    def test_03_le_scenario_du_soir_a_la_voix_enregistre_bien_la_commune(self):
+        J._v874_start(self.cid)
+        self.assertIn("Enchanté, Kevin", self.say("Kevin.")); self.assertTrue(self.say("Oui.").endswith(J._V874_QUESTIONS["city"]))
+        text = self.say("Saint-Rémy. 79 410.")
+        self.assertIn("C'est réglé", text); self.assertIn("ta ville est Saint-Rémy (79410, Nouvelle-Aquitaine, France)", text)
+        self.assertEqual(self.calls[-1], ("Saint-Rémy", "79410")); self.assertEqual(self.cfg.city()["name"], "Saint-Rémy")
+        self.assertEqual(self.cfg.setup_state()["done"], True)
+
+    def test_04_code_non_confirme_est_dit(self):
+        J._v874_start(self.cid); self.say("Kevin"); self.say("oui")
+        text = self.say("Saint-Rémy 12345")
+        self.assertIn("je n'ai pas pu confirmer le code postal 12345", text); self.assertNotIn("(12345", text)
+
+    def test_05_phrases_completes_et_ma_ville_est(self):
+        J._v874_start(self.cid)
+        text = self.say("Je m'appelle Kevin et j'habite à Saint-Rémy, 79410")
+        self.assertIn("Enchanté, Kevin", text); self.assertIn("79410", text); self.assertEqual(self.calls[-1], ("Saint-Rémy", "79410"))
+        for phrase in ("ma ville est Saint-Rémy 79410", "ma ville est Saint-Rémy (79410)", "ma ville est Saint-Rémy, 79410", "j'habite à Saint-Rémy 79 410"):
+            self.calls.clear(); res = J._v850_config_route(phrase)
+            self.assertIsNotNone(res, phrase); self.assertIn("ta ville est Saint-Rémy (79410", res[1], phrase); self.assertEqual(self.calls[-1], ("Saint-Rémy", "79410"), phrase)
+
+    def test_06_sans_code_rien_ne_change(self):
+        self.calls.clear(); res = J._v850_config_route("ma ville est Lyon")
+        self.assertIn("ta ville est Lyon (Rhône, France)", res[1]); self.assertEqual(self.calls, [("Lyon", None)])
+
+    def test_07_code_postal_seul(self):
+        J._v874_start(self.cid); self.say("Kevin"); self.say("oui")
+        text = self.say("79410")
+        self.assertIn("ta ville est Saint-Rémy", text); self.assertIn("Un code postal peut couvrir plusieurs communes", text)
+
+    def test_08_une_commande_avec_un_code_postal_n_est_pas_une_ville(self):
+        J._v874_start(self.cid); self.say("Kevin"); self.say("oui"); self.calls.clear()
+        self.assertIsNone(self.say("Ouvre la calculatrice 79410")); self.assertEqual(self.calls, [])
+        self.assertEqual(self.cfg.setup_state()["done"], True)
+
+    def test_09_evenements_vocaux_acceptes_par_le_serveur(self):
+        saved = os.environ.get("JARVIS_DICTEE_JOURNAL"); os.environ["JARVIS_DICTEE_JOURNAL"] = "0"
+        self.addCleanup(lambda: os.environ.__setitem__("JARVIS_DICTEE_JOURNAL", saved) if saved is not None else os.environ.pop("JARVIS_DICTEE_JOURNAL", None))
+        for ev in ("micro_suspect_masque", "micro_echo_prouve", "micro_bascule", "micro_suspect"):
+            J._v869_voice_event({"event": ev, "micro": "Ligne (3- Astro A50 Game)"})
+        with self.assertRaises(ValueError):
+            J._v869_voice_event({"event": "n'importe quoi"})
+
+    def test_10_geocode_choisit_la_bonne_commune_avec_le_code_postal(self):
+        import io
+        mod = types.SimpleNamespace(geocode=self.real_geocode)     # la vraie fonction (le faux service est passé en `opener`)
+        class Resp(io.BytesIO):
+            def __enter__(s): return s
+            def __exit__(s, *a): return False
+        def service(table):
+            def opener(req, timeout=12):
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(req.full_url).query)
+                return Resp(json.dumps(table.get((q["name"][0], q["count"][0]), {})).encode())
+            return opener
+        prov = {"name": "Saint-Rémy-de-Provence", "latitude": 43.78, "longitude": 4.83, "country": "France", "admin1": "Provence", "postcodes": ["13210"]}
+        poit = {"name": "Saint-Rémy", "latitude": 46.36, "longitude": -0.30, "country": "France", "admin1": "Nouvelle-Aquitaine", "postcodes": ["79410"]}
+        bourg = {"name": "Saint-Rémy", "latitude": 46.7, "longitude": 4.8, "country": "France", "admin1": "Bourgogne", "postcodes": ["71100"]}
+        r = mod.geocode("Saint-Rémy", opener=service({("Saint-Rémy", "20"): {"results": [prov, bourg, poit]}}), postcode="79 410")
+        self.assertEqual((r["admin"], r["postcode"], r["postcode_unverified"]), ("Nouvelle-Aquitaine", "79410", ""))
+        r = mod.geocode("Saint-Rémy", opener=service({("Saint-Rémy", "20"): {"results": [prov, bourg]}, ("79410", "20"): {"results": [poit]}}), postcode="79410")
+        self.assertEqual(r["admin"], "Nouvelle-Aquitaine")
+        r = mod.geocode("Saint-Rémy", opener=service({("Saint-Rémy", "20"): {"results": [prov, bourg]}, ("79410", "20"): {}}), postcode="79410")
+        self.assertEqual((r["name"], r["postcode"], r["postcode_unverified"]), ("Saint-Rémy-de-Provence", "", "79410"))
+        r = mod.geocode("", opener=service({("79410", "1"): {"results": [poit]}}), postcode="79410")
+        self.assertTrue(r["code_seul"])
+        with self.assertRaises(LookupError):
+            mod.geocode("Zzzz", opener=service({}), postcode="12345")
+
+
+class V08741MicroEchoMesure(unittest.TestCase):
+    """V8.74.1 — le nom du micro peut se tromper, l'ÉCHO MESURÉ tranche : l'alerte revient même après la croix, propose un micro du même appareil, et le clic sur ✕ n'est plus refusé par le serveur."""
+
+    open_page = V0874PremierDemarrageNavigateur.open_page
+    GAME = "Ligne (3- Astro A50 Game) (9886:002c)"
+    VOICE = "Microphone (Astro A50 Voice) (9886:002d)"
+
+    def page(self):
+        page = self.open_page({"user_name": "Jules", "setup_done": True})
+        page.evaluate("""([v,g,r])=>{const s=document.getElementById('micDevice');
+            for(const [id,t] of [['id-voice',v],['id-game2','Ligne (4- Astro A50 Game)'],['id-rt',r]])s.add(new Option(t,id));}""", [self.VOICE, self.GAME, "Microphone (Realtek Audio)"])
+        return page
+
+    def test_01_micro_propose_du_meme_appareil(self):
+        page = self.page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        self.assertEqual(page.evaluate("()=>document.querySelectorAll('#micWarn button').length"), 2)
+        self.assertEqual(page.evaluate("()=>document.querySelector('#micWarn button').textContent"), "✕", "la croix reste le premier bouton")
+        txt = page.evaluate("()=>document.querySelectorAll('#micWarn button')[1].textContent")
+        self.assertIn("Astro A50 Voice", txt); self.assertNotIn("Realtek", txt)
+        page.click("#micWarn button:nth-of-type(2)")
+        self.assertEqual(page.evaluate("()=>localStorage.getItem('jarvis_mic_id')"), "id-voice")
+        self.assertEqual(page.evaluate("()=>document.getElementById('micDevice').value"), "id-voice")
+        self.assertTrue(page.evaluate("()=>document.getElementById('micWarn').hidden"))
+        self.assertIn("Micro changé", page.evaluate("()=>document.getElementById('micStatus').textContent"))
+        self.assertEqual(self.errors, [])
+
+    def test_02_jamais_un_micro_sans_rapport(self):
+        page = self.open_page({"user_name": "Jules", "setup_done": True})
+        page.evaluate("()=>{const s=document.getElementById('micDevice');s.add(new Option('Microphone (Realtek Audio)','id-rt'))}")
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        self.assertEqual(page.evaluate("()=>document.querySelectorAll('#micWarn button').length"), 1)
+        self.assertIsNone(page.evaluate("()=>micBetterChoice()"))
+
+    def test_03_l_echo_mesure_fait_revenir_l_alerte_meme_sur_un_bon_nom(self):
+        page = self.page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", "Microphone (Astro A50 Voice) (9886:002d)")
+        self.assertTrue(page.evaluate("()=>document.getElementById('micWarn').hidden"))
+        page.evaluate("()=>micEchoNote()"); self.assertTrue(page.evaluate("()=>document.getElementById('micWarn').hidden"), "un seul écho ne suffit pas")
+        page.evaluate("()=>micEchoNote()")
+        self.assertFalse(page.evaluate("()=>document.getElementById('micWarn').hidden"))
+        self.assertIn("s’entend parler (mesuré 2 fois)", page.evaluate("()=>document.getElementById('micWarn').textContent"))
+
+    def test_04_la_croix_d_avant_ne_cache_pas_un_echo_prouve(self):
+        page = self.page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME); page.click("#micWarn button")
+        self.assertTrue(page.evaluate("()=>document.getElementById('micWarn').hidden"))
+        page.evaluate("()=>{micEchoNote();micEchoNote()}")
+        self.assertFalse(page.evaluate("()=>document.getElementById('micWarn').hidden"), "écho mesuré : l'alerte revient")
+        before = page.evaluate("()=>localStorage.getItem('jarvis_mic_warn_off')")
+        page.click("#micWarn button")
+        self.assertTrue(page.evaluate("()=>document.getElementById('micWarn').hidden"))
+        self.assertEqual(page.evaluate("()=>localStorage.getItem('jarvis_mic_warn_off')"), before, "la croix d'un écho prouvé ne dure que jusqu'au rechargement")
+
+    def test_05_la_croix_n_est_plus_refusee_par_le_serveur(self):
+        page = self.page()
+        page.evaluate("l=>{micLabel=l;micWarnUpdate()}", self.GAME)
+        with page.expect_response(lambda r: "/api/voice/event" in r.url and "micro_suspect_masque" in (r.request.post_data or "")) as resp:
+            page.click("#micWarn button")
+        self.assertEqual(resp.value.status, 200)
+
+    def test_06_chaque_evenement_dit_sur_quel_micro(self):
+        page = self.page()
+        page.evaluate("l=>{micLabel=l}", self.VOICE)
+        with page.expect_request(lambda r: "/api/voice/event" in r.url) as req:
+            page.evaluate("()=>voiceLog({event:'lecture',interrompu:false})")
+        self.assertIn("Astro A50 Voice", req.value.post_data)
