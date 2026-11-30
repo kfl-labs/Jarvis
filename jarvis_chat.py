@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.74.1"
+VERSION = "8.74.2"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -7658,9 +7658,50 @@ def _v8410_fallback(conversation_id, message_text):
     return "Tu veux que je cherche sur ton ordinateur ou sur Internet ? Dis « sur Internet », « sur l'ordinateur » ou « les deux »."
 
 
+_V8741_WINDOW_VERB = re.compile(r"^(?:jarvis )?(?:minimi[sz]\w*|reduis|reduire|restaur\w*|restor\w*|agrandi\w*|maximi[sz]\w*|ferme\w*|active\w*|mets|met|mettre|passe|passer|bascule\w*|affiche\w*|montre\w*|selectionne\w*)\b")
+_V8741_RANKS = {"premier": 1, "premiere": 1, "deuxieme": 2, "seconde": 2, "second": 2, "troisieme": 3, "quatrieme": 4, "cinquieme": 5, "sixieme": 6, "septieme": 7,
+                "huitieme": 8, "neuvieme": 9, "dixieme": 10, "onzieme": 11, "douzieme": 12, "dernier": -1, "derniere": -1}
+_V8741_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12}
+_V8741_RANK_RE = re.compile(r"\b(?P<w>" + "|".join(_V8741_RANKS) + r")\b(?:\s+(?:fenetre|application|appli|logiciel))?")
+_V8741_NUMWORD_RE = re.compile(r"\b(?:numero|no|n|fenetre)\s+(?P<w>" + "|".join(_V8741_WORDS) + r")\b")
+_V8741_ARTDIGIT_RE = re.compile(r"\b(?:la|le)\s+(?P<d>\d{1,2})\b(?!\s*(?:h|heures?|%|pour cent))")
+
+
+def _v8741_rank_rewrite(conversation_id, message_text):
+    """V8.74.1 : « minimise la quatrième » / « ferme la dernière » / « active le numéro quatre » / « minimise la 4 » après une liste de fenêtres = « … la fenêtre numéro 4 ».
+    Avant, seuls les chiffres derrière « fenêtre » ou « numéro » étaient compris (journal du 30/11 : « minimise la quatrième » refusé, « minimise le numéro 4 » accepté).
+    Sans liste de fenêtres affichée dans la conversation, ou avec plusieurs rangs dans la phrase, le message n'est PAS touché."""
+    snapshot = _V81_WINDOW_LISTS.get(conversation_id)
+    if not snapshot:
+        return message_text
+    norm = _v815_fold(message_text)
+    verb = _V8741_WINDOW_VERB.match(norm)
+    if not verb or re.search(r"\b(?:fichier|dossier|document|repertoire|image|photo|mail|message|mots?|tout|toutes|tous|sauf)\b", norm):
+        return message_text
+    plan = bool(re.search(r"\b(?:premier|arriere) plan\b", norm))
+    probe = re.sub(r"\b(?:premier|arriere) plan\b", " ", norm)
+    found = []
+    for m in _V8741_RANK_RE.finditer(probe):
+        found.append(_V8741_RANKS[m.group("w")])
+    for m in _V8741_NUMWORD_RE.finditer(probe):
+        found.append(_V8741_WORDS[m.group("w")])
+    if not found:
+        for m in _V8741_ARTDIGIT_RE.finditer(probe):
+            found.append(int(m.group("d")))
+    if len(found) != 1:
+        return message_text
+    number = found[0] if found[0] > 0 else len(snapshot)
+    word = re.sub(r"^jarvis ", "", verb.group(0))
+    return word + " la fenêtre numéro " + str(number) + (" au premier plan" if plan else "")
+
+
 def _v810_handle(conversation_id, message_text, previous_user_messages=(), pause=time.sleep):
     """Point d'entrée unique, protégé : une panne de module donne TOUJOURS une réponse claire en français
     (jamais une connexion coupée), et ne promet rien."""
+    try:
+        message_text = _v8741_rank_rewrite(conversation_id, message_text)
+    except Exception:
+        pass                                                      # le rangement des mots ne doit jamais empêcher une commande
     command = _v818_command(conversation_id, message_text)
     if command is not None:
         return command

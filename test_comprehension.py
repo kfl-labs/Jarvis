@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.74.1")
+        self.assertEqual(J.VERSION, "8.74.2")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.74.1")
+        self.assertEqual(J.VERSION, "8.74.2")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.74.1")
+        self.assertEqual(J.VERSION, "8.74.2")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.74.1")
+        self.assertEqual(J.VERSION, "8.74.2")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.74.1")
+        self.assertEqual(J.VERSION, "8.74.2")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.74.1"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.74.2"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -23147,3 +23147,35 @@ class V08741MicroEchoMesure(unittest.TestCase):
         with page.expect_request(lambda r: "/api/voice/event" in r.url) as req:
             page.evaluate("()=>voiceLog({event:'lecture',interrompu:false})")
         self.assertIn("Astro A50 Voice", req.value.post_data)
+
+
+class V08741RangEnToutesLettres(unittest.TestCase):
+    """V8.74.1 — « minimise la quatrième » (journal du 30/11 20 h 35 : refusé alors que « minimise le numéro 4 » marchait) : les rangs en lettres, les nombres en lettres
+    et « la 4 » sont compris APRÈS une liste de fenêtres, pour tous les verbes de fenêtre."""
+    setUp = V814.setUp
+    tearDown = V814.tearDown
+    say = V814.say
+
+    def test_01_la_quatrieme(self):
+        self.say("liste des fenêtres ouvertes")
+        out = self.say("Minimise la quatrième.")
+        self.assertEqual(self.minimized, [NEUF_FENETRES[3][0]]); self.assertIn("minimisée et vérifiée", out)
+
+    def test_02_autres_formes(self):
+        for phrase, idx in (("minimise la quatrième fenêtre", 3), ("Minimise le numéro quatre", 3), ("minimise la 4", 3), ("minimise la deuxième", 1),
+                            ("minimise la dernière", 8), ("minimise la première", 0), ("minimise la fenêtre numéro 6", 5), ("Jarvis, minimise la troisième.", 2)):
+            self.minimized.clear(); self.say("liste des fenêtres ouvertes"); self.say(phrase)
+            self.assertEqual(self.minimized, [NEUF_FENETRES[idx][0]], phrase)
+
+    def test_03_sans_liste_ou_ambigu_rien_n_est_minimise(self):
+        self.say("minimise la quatrième"); self.assertEqual(self.minimized, [], "sans liste affichée, on ne devine pas un rang")
+        self.say("liste des fenêtres ouvertes"); self.say("minimise la première et la troisième"); self.assertEqual(self.minimized, [], "deux rangs : on ne choisit pas à la place de l'utilisateur")
+
+    def test_04_ce_qui_n_est_pas_une_fenetre_n_est_pas_touche(self):
+        for phrase in ("lis-moi le premier mail", "ouvre le premier fichier", "mets la 4 en gras", "minimise tout sauf la deuxième", "range le dossier numéro quatre"):
+            self.assertEqual(J._v8741_rank_rewrite(1, phrase), phrase) if not J._V81_WINDOW_LISTS.get(1) else None
+        self.say("liste des fenêtres ouvertes")
+        for phrase in ("lis-moi le premier mail", "ouvre le premier fichier", "minimise tout sauf la deuxième", "range le dossier numéro quatre", "ouvre la quatrième application"):
+            self.assertEqual(J._v8741_rank_rewrite(1, phrase), phrase, phrase)
+        self.assertEqual(J._v8741_rank_rewrite(1, "mets au premier plan la quatrième"), "mets la fenêtre numéro 4 au premier plan")
+        self.assertEqual(J._v8741_rank_rewrite(1, "ferme la dernière"), "ferme la fenêtre numéro 9")
