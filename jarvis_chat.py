@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.74.2"
+VERSION = "8.75.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -184,12 +184,29 @@ HTML = r'''<!doctype html>
 <div class="sidebar-note mini" title="Confidentialité La discussion et les profils audio restent sur cet ordinateur. La lecture standard dépend des voix proposées par le navigateur et Windows. Les fichiers importés restent dans des dossiers de voix séparés ; aucun profil n’est remplacé automatiquement.">🔒 Tout reste sur cet ordinateur</div>
 <div class="side-label">Prochaines fonctions</div><div style="padding:0 8px;color:var(--muted);font-size:12px">Discussion locale et profils de voix. Internet est allumé par défaut (interrupteur Off ci-dessus) : Jarvis cherche seulement quand il en a besoin. Les téléchargements et installations ne sont pas automatiques.</div>
 </aside>
-<main class="main"><header class="topbar"><div><div class="top-title">Conversation</div><div class="top-sub">Mémoire locale · reprise après redémarrage</div></div><div class="footerbuttons"><select id="systemVoice" class="select-voice" title="Voix de lecture : voix Windows (Microsoft) ou voix clonée XTTS"><option value="">Voix du navigateur</option></select><select id="speechRate" class="select-voice" title="Vitesse de lecture" style="min-width:80px;max-width:95px"><option value="0.85">0,85×</option><option value="1" selected>1×</option><option value="1.15">1,15×</option><option value="1.3">1,3×</option></select><button id="proofButton" class="iconbtn" type="button" title="Journal de preuves : ce que Jarvis a réellement fait, vérifié ou bloqué" aria-label="Journal de preuves">🧾</button><button id="settingsButton" class="iconbtn" type="button" title="Paramètres : micro, détection de la voix, interface" aria-label="Paramètres">⚙</button><button id="stopButton" class="iconbtn" type="button" title="Arrêt d'urgence : stoppe tout ce que Jarvis fait (ou touche Échap, ou dis « arrête tout »)" aria-label="Arrêt d'urgence">⛔</button><!--JARVIS_MODULE_BUTTONS--><span class="model-pill">● qwen3:8b · local</span></div></header>
+<main class="main"><header class="topbar"><div><div class="top-title">Conversation</div><div class="top-sub">Mémoire locale · reprise après redémarrage</div></div><div class="footerbuttons"><select id="systemVoice" class="select-voice" title="Voix de lecture : voix Windows (Microsoft) ou voix clonée XTTS"><option value="">Voix du navigateur</option></select><select id="speechRate" class="select-voice" title="Vitesse de lecture" style="min-width:80px;max-width:95px"><option value="0.85">0,85×</option><option value="1" selected>1×</option><option value="1.15">1,15×</option><option value="1.3">1,3×</option></select><button id="proofButton" class="iconbtn" type="button" title="Journal de preuves : ce que Jarvis a réellement fait, vérifié ou bloqué" aria-label="Journal de preuves">🧾</button><button id="carnetButton" class="iconbtn" type="button" title="Carnet de mots : comment Jarvis prononce et écrit tes mots (ajouter, corriger, retirer, essayer)" aria-label="Carnet de mots">📒</button><button id="settingsButton" class="iconbtn" type="button" title="Paramètres : micro, détection de la voix, interface" aria-label="Paramètres">⚙</button><button id="stopButton" class="iconbtn" type="button" title="Arrêt d'urgence : stoppe tout ce que Jarvis fait (ou touche Échap, ou dis « arrête tout »)" aria-label="Arrêt d'urgence">⛔</button><!--JARVIS_MODULE_BUTTONS--><span class="model-pill">● qwen3:8b · local</span></div></header>
 <div id="proofModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="proofTitle"><div class="modal-panel" style="max-width:760px">
 <div class="modal-head"><h2 id="proofTitle">🧾 Journal de preuves</h2><div style="display:flex;gap:8px"><button class="iconbtn" type="button" id="proofRefresh">↻ Actualiser</button><button class="iconbtn" type="button" id="proofClose">✕ Fermer</button></div></div>
 <div class="panel-status" id="proofNote">Ce que Jarvis a réellement fait sur ton PC, avec la vérification de chaque action. Le journal reste sur cet ordinateur.</div>
 <div id="proofChips" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0"></div>
 <div id="proofList" style="display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto"></div></div></div>
+<div id="cnModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cnTitle"><div class="modal-panel" style="max-width:760px">
+<div class="modal-head"><h2 id="cnTitle">📒 Carnet de mots</h2><div style="display:flex;gap:8px"><button class="iconbtn" type="button" id="cnRefresh">↻ Actualiser</button><button class="iconbtn" type="button" id="cnClose">✕ Fermer</button></div></div>
+<div class="panel-status" id="cnNote">Les mots que Jarvis lit ou écrit de travers. « Se lit » : comment la voix (Microsoft ou clonée) prononce le mot. « Mal entendu » : ce que la dictée comprend de travers, remplacé par le mot écrit. Le texte d’origine n’est jamais modifié. Le carnet reste sur cet ordinateur.</div>
+<form id="cnForm" autocomplete="off" style="margin-top:10px">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">
+<div class="field" style="margin:0"><label for="cnMot">Mot écrit</label><input id="cnMot" type="text" maxlength="60" placeholder="Ex. qBittorrent"></div>
+<div class="field" style="margin:0"><label for="cnDit">Se lit <span class="tiny-note">— facultatif</span></label><input id="cnDit" type="text" maxlength="120" placeholder="Ex. cu bit torrent"></div>
+<div class="field" style="margin:0"><label for="cnEnt">Mal entendu <span class="tiny-note">— séparé par « ; »</span></label><input id="cnEnt" type="text" maxlength="200" placeholder="Ex. qubit torrent ; cubit torrent"></div>
+</div>
+<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary-small" id="cnAdd" type="submit">Ajouter au carnet</button><button class="iconbtn hidden" id="cnCancel" type="button">Annuler la modification</button></div>
+</form>
+<div style="display:flex;gap:8px;align-items:center;margin-top:6px;min-height:30px"><div class="panel-status" id="cnStatus" style="flex:1;margin:0"></div><button class="iconbtn hidden" id="cnUndo" type="button">↩ Remettre</button></div>
+<div style="display:flex;gap:8px;align-items:center;margin:12px 0 8px"><input id="cnFilter" type="text" placeholder="Chercher dans le carnet…" aria-label="Chercher dans le carnet" style="flex:1;min-width:0;border:1px solid #35445a;background:#0d1420;color:var(--text);border-radius:9px;padding:8px;font:inherit"><span class="tiny-note" id="cnCount"></span></div>
+<div id="cnList" style="display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto"><div class="tiny-note">Chargement…</div></div>
+<div class="field" style="margin-top:12px"><label for="cnTry">Essai : une phrase avec tes mots</label>
+<div style="display:flex;gap:8px"><input id="cnTry" type="text" maxlength="400" style="flex:1;min-width:0" placeholder="Ex. Mon qBittorrent est ouvert"><button id="cnTryBtn" class="iconbtn" type="button">Voir</button><button id="cnListen" class="iconbtn" type="button" title="Lire la phrase avec la voix choisie en haut de la page">🔊 Écouter</button></div></div>
+<div id="cnTryOut" class="panel-status"></div></div></div>
 <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><div class="modal-panel" style="max-width:560px">
 <div class="modal-head"><h2 id="settingsTitle">⚙ Paramètres</h2><div style="display:flex;gap:8px"><button class="iconbtn" type="button" id="settingsReset" title="Remet tous les réglages d'origine">↺ Valeurs d'origine</button><button class="iconbtn" type="button" id="settingsClose">✕ Fermer</button></div></div>
 <div class="panel-status" id="settingsNote">Les réglages sont gardés sur cet ordinateur et servent tout de suite (le micro, au prochain démarrage de l'écoute).</div>
@@ -572,7 +589,19 @@ function ttsClean(t){
   }
   return out.join('\n');
 }
-const ttsSpoken=t=>ttsClean(t).replace(/\n+/g,' ');   // voix Microsoft : une seule chaîne, les points font les pauses
+// V8.75.0 : le « Se lit » du carnet de mots s'applique aussi aux voix Microsoft du navigateur. Avant, seule la voix clonée XTTS le recevait (c'est le serveur qui le lui applique).
+let carnetRules=[];
+function carnetRulesSet(entries){
+  const esc=s=>s.replace(/[.*+?^$|(){}\[\]\\]/g,'\\$&');
+  const L=String.raw`(?<![\p{L}\p{N}_])`,R=String.raw`(?![\p{L}\p{N}_])`,rules=[];
+  for(const e of (entries||[])){if(!e||!e.mot||!e.dit)continue;
+    try{rules.push({n:e.mot.length,dit:e.dit,re:new RegExp(L+e.mot.trim().split(/\s+/).map(esc).join(String.raw`\s+`)+R,'giu')})}catch(x){}}
+  rules.sort((a,b)=>b.n-a.n);carnetRules=rules;
+}
+function carnetSpoken(t){let s=String(t||'');for(const r of carnetRules)s=s.replace(r.re,()=>r.dit);return s}
+async function carnetRulesLoad(){try{const r=await fetch('/api/mod/studio_vocal/carnet');if(!r.ok)return false;const d=await r.json();carnetRulesSet(d.entries||[]);return true}catch(e){return false}}
+carnetRulesLoad();window.addEventListener('focus',carnetRulesLoad);
+const ttsSpoken=t=>ttsClean(carnetSpoken(t)).replace(/\n+/g,' ');   // voix Microsoft : une seule chaîne, les points font les pauses ; le carnet de mots passe AVANT la prononciation intégrée (un « Jarvis » du carnet l'emporte sur « Jarvisse »)
 function ttsChunks(text){
   const parts=ttsClean(text).split(/(?<=[.!?…:;])\s+|\n+/).map(x=>x.trim()).filter(Boolean),out=[];let cur='';
   for(const p of parts){if(cur&&(cur+' '+p).length>220){out.push(cur);cur=p}else cur=cur?cur+' '+p:p}
@@ -1240,6 +1269,111 @@ document.addEventListener('click',e=>{if(e.target&&e.target.id==='stopButton')em
   $('proofButton').addEventListener('click',open);$('proofClose').addEventListener('click',close);$('proofRefresh').addEventListener('click',load);
   modal.addEventListener('click',e=>{if(e.target===modal)close()});
 }
+// V8.75.0 : onglet « Carnet de mots » (📒) — même fenêtre que le journal de preuves, mais ici on agit : ajouter, corriger, retirer, essayer une phrase.
+// Tout passe par le carnet du module Studio vocal ; chaque écriture est relue depuis le fichier avant d'être annoncée.
+{
+  const $=id=>document.getElementById(id),modal=$('cnModal'),API='/api/mod/studio_vocal';
+  let all=[],max=300,editing=false,editKey='',undo=null;
+  const norm=s=>String(s||'').normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim();
+  const say=(msg,err)=>{const s=$('cnStatus');s.textContent=msg;s.classList.toggle('error',!!err)};
+  async function call(path,obj){
+    const r=await fetch(API+path,obj===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
+    let d={};try{d=await r.json()}catch(e){}
+    if(!r.ok)throw new Error(d.error||('Échec ('+r.status+')'));return d;
+  }
+  function formMode(on,e){
+    editing=on;editKey=on&&e?norm(e.mot):'';$('cnCancel').classList.toggle('hidden',!on);$('cnAdd').textContent=on?'Enregistrer les changements':'Ajouter au carnet';
+    if(on&&e){$('cnMot').value=e.mot;$('cnDit').value=e.dit||'';$('cnEnt').value='';$('cnDit').focus();say('Modification de « '+e.mot+' » : change la prononciation (vide = lire normalement) ou ajoute des variantes mal entendues. Les anciennes variantes sont gardées ; retire-les avec leur ✕.')}
+    if(!on){$('cnMot').value='';$('cnDit').value='';$('cnEnt').value=''}
+  }
+  function offerUndo(u){undo=u;$('cnUndo').classList.toggle('hidden',!u)}
+  function show(entries){all=entries||[];carnetRulesSet(all);render()}
+  function chip(e,h){
+    const c=el('span','');c.style.cssText='display:inline-flex;gap:4px;align-items:center;background:#1a2a40;border:1px solid #35465f;border-radius:999px;padding:2px 4px 2px 9px;font-size:12px';
+    c.append(document.createTextNode('« '+h+' » → '+e.mot));
+    const x=el('button','iconbtn','✕');x.type='button';x.title='Retirer cette variante (le mot reste dans le carnet)';x.style.cssText='padding:0 6px;font-size:11px';
+    x.addEventListener('click',()=>removeVariant(e,h));c.append(x);return c;
+  }
+  function render(){
+    const list=$('cnList');list.replaceChildren();const q=norm($('cnFilter').value);
+    const rows=all.filter(e=>!q||norm(e.mot+' '+e.dit+' '+e.entendu.join(' ')).includes(q));
+    $('cnCount').textContent=all.length+' mot'+(all.length>1?'s':'')+' sur '+max+(q?' · '+rows.length+' affiché'+(rows.length>1?'s':''):'');
+    if(!rows.length){list.append(el('div','tiny-note',all.length?'Aucun mot ne correspond.':'Le carnet est vide. Ajoute un mot ci-dessus, ou dis-le à Jarvis : « Prononce ASUS comme azouss ».'));return}
+    for(const e of rows){
+      const row=el('div','voice-item');row.dataset.mot=e.mot;
+      const t=el('div','');t.style.cssText='display:flex;gap:8px;align-items:baseline;flex-wrap:wrap';t.append(el('strong','',e.mot));
+      if(e.dit)t.append(el('span','tiny-note','se lit « '+e.dit+' »'));
+      else if(!e.entendu.length)t.append(el('span','tiny-note','aide de vocabulaire pour la dictée'));
+      row.append(t);
+      if(e.entendu.length){const w=el('div','');w.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center';w.append(el('span','tiny-note','dictée :'));for(const h of e.entendu)w.append(chip(e,h));row.append(w)}
+      const act=el('div','');act.style.cssText='display:flex;gap:6px;margin-top:8px';
+      const ed=el('button','iconbtn','✎ Modifier');ed.type='button';ed.addEventListener('click',()=>{formMode(true,e);$('cnForm').scrollIntoView({block:'nearest'})});
+      const del=el('button','iconbtn','🗑 Retirer');del.type='button';del.addEventListener('click',()=>removeWord(e));
+      act.append(ed,del);row.append(act);list.append(row);
+    }
+  }
+  async function load(){
+    try{const d=await call('/carnet');max=d.max||300;$('cnAdd').disabled=false;show(d.entries)}
+    catch(e){all=[];$('cnAdd').disabled=true;$('cnCount').textContent='';$('cnList').replaceChildren(el('div','tiny-note','Le carnet n’est pas disponible : '+e.message+' (le module Studio vocal doit être actif).'))}
+  }
+  async function removeWord(e){
+    try{const d=await call('/carnet/delete',{mot:e.mot});show(d.entries);if(editing&&editKey===norm(e.mot))formMode(false);
+      if(d.removed){say('« '+e.mot+' » retiré du carnet.');offerUndo({mot:e.mot,dit:e.dit||'',entendu:e.entendu.slice()})}else{say('« '+e.mot+' » n’était déjà plus dans le carnet.');offerUndo(null)}}
+    catch(x){say('Erreur : '+x.message,true)}
+  }
+  async function removeVariant(e,h){
+    try{const d=await call('/carnet/delete',{de:e.mot,mot:h});show(d.entries);
+      if(d.removed){say('« '+h+' » n’est plus corrigé en « '+e.mot+' ». Le mot reste dans le carnet.');offerUndo({mot:e.mot,dit:'',entendu:[h]})}else{say('Cette variante n’y était déjà plus.');offerUndo(null)}}
+    catch(x){say('Erreur : '+x.message,true)}
+  }
+  $('cnUndo').addEventListener('click',async()=>{
+    const u=undo;if(!u)return;
+    try{const body={mot:u.mot};if(u.dit)body.dit=u.dit;if(u.entendu&&u.entendu.length)body.entendu=u.entendu;
+      const d=await call('/carnet/set',body);show(d.entries);offerUndo(null);say('↩ « '+d.entry.mot+' » est remis dans le carnet.')}
+    catch(x){say('Erreur : '+x.message,true)}
+  });
+  $('cnForm').addEventListener('submit',async ev=>{
+    ev.preventDefault();
+    const mot=$('cnMot').value.trim(),dit=$('cnDit').value.trim(),ent=$('cnEnt').value.trim();
+    if(!mot){say('Écris le mot à noter.',true);return}
+    if(editing&&norm(mot)!==editKey){say('Pour changer le mot lui-même, retire-le puis ajoute le nouveau (seules les majuscules peuvent changer ici).',true);return}
+    const body={mot};if(editing||dit)body.dit=dit;if(ent)body.entendu=ent;
+    $('cnAdd').disabled=true;
+    try{const d=await call('/carnet/set',body);show(d.entries);formMode(false);offerUndo(null);say('✓ « '+d.entry.mot+' » est dans le carnet (relu depuis le fichier).')}
+    catch(x){say('Erreur : '+x.message,true)}finally{$('cnAdd').disabled=false}
+  });
+  $('cnCancel').addEventListener('click',()=>{formMode(false);say('')});
+  $('cnFilter').addEventListener('input',render);
+  async function tryIt(){
+    const text=$('cnTry').value,out=$('cnTryOut');
+    if(!text.trim()){out.classList.add('error');out.textContent='Écris une phrase.';return null}
+    try{const d=await call('/carnet/essai',{text});out.classList.remove('error');
+      out.textContent='Lu à voix haute : « '+d.lu+' »\n'+(d.dicte!==text?'Corrigé à la dictée : « '+d.dicte+' »':'La dictée ne change rien à cette phrase.');return d}
+    catch(x){out.classList.add('error');out.textContent='Erreur : '+x.message;return null}
+  }
+  $('cnTryBtn').addEventListener('click',tryIt);
+  $('cnTry').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryIt()}});
+  $('cnListen').addEventListener('click',async()=>{
+    const text=$('cnTry').value.trim(),out=$('cnTryOut');
+    if(!text){out.classList.add('error');out.textContent='Écris une phrase.';return}
+    const chosen=document.getElementById('systemVoice').value;
+    try{
+      await carnetRulesLoad();
+      if(isXtts(chosen)){out.classList.remove('error');out.textContent='Voix clonée : préparation… (la première lecture charge le moteur)';await xttsSpeak(text,chosen.slice(5),{onPlay(){out.textContent='🔊 Lecture avec la voix clonée.'}});return}
+      if(!browserSpeech||!window.SpeechSynthesisUtterance)throw new Error('lecture vocale indisponible dans ce navigateur');
+      browserSpeech.cancel();
+      const u=new SpeechSynthesisUtterance(ttsSpoken(text));u.lang='fr-FR';u.rate=Number(speechRate.value)||1;
+      const voices=browserSpeech.getVoices();
+      u.voice=voices.find(v=>v.voiceURI===chosen)||voices.find(v=>v.lang.toLowerCase()==='fr-fr')||voices.find(v=>v.lang.toLowerCase().startsWith('fr'))||null;
+      out.classList.remove('error');out.textContent='🔊 Lecture avec la voix Microsoft : « '+u.text+' »';browserSpeech.speak(u);
+    }catch(x){out.classList.add('error');out.textContent='Lecture impossible : '+x.message}
+  });
+  const open=()=>{modal.classList.remove('hidden');load()},close=()=>{modal.classList.add('hidden')};
+  window.carnetOpen=open;
+  $('carnetButton').addEventListener('click',open);$('cnClose').addEventListener('click',close);$('cnRefresh').addEventListener('click',load);
+  modal.addEventListener('click',e=>{if(e.target===modal)close()});
+}
+const CARNET_OPEN_RE=/^(?:jarvis[ ,]+)?(?:peux[ -]tu\s+)?(?:ouvre|ouvrir|affiche|afficher|montre|montrer)(?:[ -]moi)?\s+(?:(?:le|mon|ton)\s+|l['’]\s*)?(?:onglet\s+(?:du|de|d['’])\s*)?(?:(?:le|mon|ton)\s+)?carnet de mots(?:\s+s['’]il (?:te|vous) pla[iî]t)?\s*[.!?]?$/i;
 const DIAG_MIC_RE=/(?:diagnosti\w*|teste\w*|v[eé]rifie\w*)\b.{0,30}\b(?:micro\w*|son|entr[eé]e audio|audio|voix)\b|\best[ -]ce que tu (?:m['’]|me )?entends?\b/i;
 let micDiagRunning=false;
 // V8.61.4 : « diagnostique le micro / le son », « est-ce que tu m'entends ? » — mesure RÉELLE du micro pendant 4 s, dans le navigateur (le serveur ne peut pas entendre).
@@ -1278,6 +1412,7 @@ async function micDiagnostic(){
 async function sendMessage(text){
   text=text.trim();if(!text)return null;
   if(text.length<=40&&SHUT_RE.test(text)){input.value='';resizeInput();addMessage('user',text);stopSpeaking();if(voiceMode)micStatus.textContent='🔇 Jarvis se tait. Je t’écoute.';return null}
+  if(text.length<=90&&CARNET_OPEN_RE.test(text)&&window.carnetOpen){input.value='';resizeInput();addMessage('user',text);window.carnetOpen();addMessage('assistant','📒 Voici le carnet de mots : tu peux y ajouter, corriger ou retirer des mots, et essayer une phrase.');return null}
   if(text.length<=80&&DIAG_MIC_RE.test(text)&&!/diagnostique[ -]toi/i.test(text)){input.value='';resizeInput();addMessage('user',text);void micDiagnostic();return null}
   if(text.length<=40&&STOPBARE_RE.test(text)){stopSpeaking();if(voiceMode&&!busy&&(voicePlayback||Date.now()-voiceLastSpeech<20000)){input.value='';resizeInput();addMessage('user',text);micStatus.textContent='🔇 Jarvis se tait. Je t’écoute.';return null}}
   if(text.length<=40&&STOP_RE.test(text)){input.value='';resizeInput();addMessage('user',text);emergencyStop('arrêt d’urgence (voix)');return null}
@@ -1317,7 +1452,7 @@ async function pumpSendQueue(){
       try{
         const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:job.text,conversation_id:job.cid,web_search:job.web})});
         const d=await r.json();if(!r.ok)throw new Error(d.error||'Erreur inconnue');
-        reply=d.reply;if(d.settings)applySettings(d.settings);
+        reply=d.reply;if(d.settings)applySettings(d.settings);carnetRulesLoad();
         if(currentConversationId===job.cid){const answer=addMessage('assistant',d.reply,job.row);if(d.action)applyUiAction(d.action);const cardsShown=appendWebCards(d.web_cards,answer);appendWebSources(d.web_results,d.reply,job.text,answer,cardsShown);if(d.verify){const pending=verifyList(d,answer,job);if(voiceMode){const fixed=await Promise.race([pending,new Promise(res=>setTimeout(()=>res(null),12000))]);if(fixed)reply=fixed}else void pending}}
         await refreshConversations();
       }catch(e){
@@ -7668,7 +7803,7 @@ _V8741_ARTDIGIT_RE = re.compile(r"\b(?:la|le)\s+(?P<d>\d{1,2})\b(?!\s*(?:h|heure
 
 
 def _v8741_rank_rewrite(conversation_id, message_text):
-    """V8.74.1 : « minimise la quatrième » / « ferme la dernière » / « active le numéro quatre » / « minimise la 4 » après une liste de fenêtres = « … la fenêtre numéro 4 ».
+    """V8.75.0 : « minimise la quatrième » / « ferme la dernière » / « active le numéro quatre » / « minimise la 4 » après une liste de fenêtres = « … la fenêtre numéro 4 ».
     Avant, seuls les chiffres derrière « fenêtre » ou « numéro » étaient compris (journal du 30/11 : « minimise la quatrième » refusé, « minimise le numéro 4 » accepté).
     Sans liste de fenêtres affichée dans la conversation, ou avec plusieurs rangs dans la phrase, le message n'est PAS touché."""
     snapshot = _V81_WINDOW_LISTS.get(conversation_id)

@@ -2335,7 +2335,7 @@ class V829(unittest.TestCase):
     def test_page_and_button(self):
         page = self.req("GET", "/")[1].decode()
         self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal XTTS — clonage sur demande", page)
-        self.assertIn("Module · V1.7.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
+        self.assertIn("Module · V1.7.1", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
 
     def test_core_page_has_no_dangling_references(self):
         import re as _re
@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.74.2")
+        self.assertEqual(J.VERSION, "8.75.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.74.2")
+        self.assertEqual(J.VERSION, "8.75.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.74.2")
+        self.assertEqual(J.VERSION, "8.75.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.74.2")
+        self.assertEqual(J.VERSION, "8.75.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.74.2")
+        self.assertEqual(J.VERSION, "8.75.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.74.2"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.75.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -17186,7 +17186,7 @@ class V08660RoutageEtPages(unittest.TestCase):
     # ---- routage du chat
     def test_01_les_modules_sont_charges(self):
         self.assertEqual({k: v["state"] for k, v in J._MODULES.items()}, {"ecran": "ok", "fichiers": "ok", "atelier_coupe": "ok", "studio_audio": "ok", "studio_vocal": "ok"})
-        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.3", "studio_audio": "1.5.3", "studio_vocal": "1.7.0"})
+        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.3", "studio_audio": "1.5.3", "studio_vocal": "1.7.1"})
 
     def test_02_chaque_phrase_va_au_bon_module(self):
         A = self.A
@@ -23179,3 +23179,203 @@ class V08741RangEnToutesLettres(unittest.TestCase):
             self.assertEqual(J._v8741_rank_rewrite(1, phrase), phrase, phrase)
         self.assertEqual(J._v8741_rank_rewrite(1, "mets au premier plan la quatrième"), "mets la fenêtre numéro 4 au premier plan")
         self.assertEqual(J._v8741_rank_rewrite(1, "ferme la dernière"), "ferme la fenêtre numéro 9")
+
+
+class V08750CarnetServeur(unittest.TestCase):
+    """V8.75.0 / Studio vocal 1.7.1 — retirer UNE variante entendue sans jamais toucher un autre mot du carnet qui s'écrirait pareil."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="v8750_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.V = _load_mod("studio_vocal", "v8750"); self.V.CARNET_PATH = self.tmp / "carnet_mots.json"
+        self.ctx = types.SimpleNamespace(note_undo=lambda *a, **k: None, journal=lambda *a, **k: None)
+
+    def post(self, sub, obj):
+        code, payload, _ = self.V.handle("POST", sub, {}, json.dumps(obj).encode(), self.ctx)
+        return code, payload
+
+    def test_01_la_variante_part_le_mot_homonyme_reste(self):
+        self.V.carnet_set("Alpha", entendu=["Beta", "Bêta"]); self.V.carnet_set("Beta", dit="bêta")
+        self.assertTrue(self.V.carnet_remove_variant("Alpha", "beta"), "la casse ne compte pas")
+        rows = {e["mot"]: e for e in self.V.carnet_load()}
+        self.assertEqual(sorted(rows), ["Alpha", "Beta"])
+        self.assertEqual(rows["Alpha"]["entendu"], ["Bêta"]); self.assertEqual(rows["Beta"]["dit"], "bêta")
+
+    def test_02_variante_ou_mot_inconnus_ne_changent_rien(self):
+        self.V.carnet_set("Alpha", entendu=["Beta"])
+        before = self.V.CARNET_PATH.read_text(encoding="utf-8")
+        self.assertFalse(self.V.carnet_remove_variant("Alpha", "Gamma")); self.assertFalse(self.V.carnet_remove_variant("Zéro", "Beta"))
+        self.assertEqual(self.V.CARNET_PATH.read_text(encoding="utf-8"), before)
+
+    def test_03_la_route_distingue_les_deux_retraits(self):
+        self.V.carnet_set("Alpha", entendu=["Beta"]); self.V.carnet_set("Beta", dit="bêta")
+        code, payload = self.post("/carnet/delete", {"de": "Alpha", "mot": "Beta"})
+        self.assertEqual((code, payload["removed"]), (200, True)); self.assertEqual([e["mot"] for e in payload["entries"]], ["Alpha", "Beta"])
+        self.assertEqual(payload["entries"][0]["entendu"], [])
+        code, payload = self.post("/carnet/delete", {"mot": "Beta"})        # sans « de » : l'ancien comportement (retirer le mot)
+        self.assertEqual((code, payload["removed"], [e["mot"] for e in payload["entries"]]), (200, True, ["Alpha"]))
+
+    def test_04_version_du_module(self):
+        self.assertEqual(self.V.MODULE["version"], "1.7.1")
+
+
+class V08750CarnetOnglet(unittest.TestCase):
+    """V8.75.0 — l'onglet 📒 « Carnet de mots » dans un vrai navigateur (ajouter, modifier, retirer, remettre, essayer, écouter) et le « Se lit » pour les voix Microsoft."""
+
+    open_page = V0874PremierDemarrageNavigateur.open_page
+    CONFIG = {"user_name": "Léa", "city": {"name": "Lyon", "latitude": 45.7, "longitude": 4.8, "timezone": "Europe/Paris", "aliases": []}}
+
+    def setUp(self):
+        import tempfile
+        self.mtmp = pathlib.Path(tempfile.mkdtemp(prefix="v8750_mod_")); self.addCleanup(shutil.rmtree, self.mtmp, True)
+        moddir = self.mtmp / "modules"; moddir.mkdir()
+        shutil.copy(_MODDIR / "studio_vocal.py", moddir / "studio_vocal.py")
+        saved = (J.MODULES_DIR, J.MODULES_FAVORIS_PATH, dict(J._MODULES))
+        J.MODULES_DIR = moddir; J.MODULES_FAVORIS_PATH = self.mtmp / "favoris.json"
+        J.modules_load_all()
+
+        def back():
+            J.MODULES_DIR, J.MODULES_FAVORIS_PATH = saved[0], saved[1]
+            J._MODULES.clear(); J._MODULES.update(saved[2])
+        self.addCleanup(back)
+        self.V = J._MODULES["studio_vocal"]["mod"]; self.V.CARNET_PATH = self.mtmp / "carnet.json"
+
+    def page(self):
+        page = self.open_page(self.CONFIG)
+        page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
+        page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
+        return page
+
+    def disk(self):
+        return {e["mot"]: e for e in self.V.carnet_load()}
+
+    def add(self, page, mot, dit="", ent=""):
+        page.fill("#cnMot", mot); page.fill("#cnDit", dit); page.fill("#cnEnt", ent); page.click("#cnAdd")
+        page.wait_for_function("m=>[...document.querySelectorAll('#cnList .voice-item')].some(x=>x.dataset.mot===m)", arg=mot)
+
+    def test_01_la_page_a_le_bouton_et_la_fenetre(self):
+        page = self.open_page(self.CONFIG)
+        self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
+        self.assertEqual(J.VERSION, "8.75.0")
+        page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
+        page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
+        self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
+        page.click("#cnClose"); self.assertFalse(page.is_visible("#cnModal")); self.assertEqual(self.errors, [])
+
+    def test_02_ajouter_un_mot_est_relu_depuis_le_fichier(self):
+        page = self.page()
+        self.add(page, "qBittorrent", "cu bit torrent", "qubit torrent ; cubit torrent")
+        self.assertEqual(self.disk()["qBittorrent"]["dit"], "cu bit torrent"); self.assertEqual(self.disk()["qBittorrent"]["entendu"], ["qubit torrent", "cubit torrent"])
+        self.assertIn("relu depuis le fichier", page.inner_text("#cnStatus"))
+        self.assertEqual(page.input_value("#cnMot") + page.input_value("#cnDit") + page.input_value("#cnEnt"), "")
+        self.assertIn("se lit « cu bit torrent »", page.inner_text("#cnList")); self.assertIn("« cubit torrent » → qBittorrent", page.inner_text("#cnList"))
+        self.assertEqual(page.inner_text("#cnCount"), "1 mot sur 300")
+        page.fill("#cnMot", ""); page.click("#cnAdd"); self.assertIn("Écris le mot", page.inner_text("#cnStatus"))
+        self.assertEqual(self.errors, [])
+
+    def test_03_modifier_garde_les_variantes_et_refuse_de_changer_le_mot(self):
+        page = self.page()
+        self.add(page, "qBittorrent", "cu bit torrent", "qubit torrent")
+        page.click("#cnList .voice-item >> text=✎ Modifier")
+        self.assertEqual((page.input_value("#cnMot"), page.input_value("#cnDit"), page.inner_text("#cnAdd")), ("qBittorrent", "cu bit torrent", "Enregistrer les changements"))
+        self.assertFalse(page.is_hidden("#cnCancel"))
+        page.fill("#cnDit", "kiou bit torrent"); page.fill("#cnEnt", "cubit torrent"); page.click("#cnAdd")
+        page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('relu depuis le fichier')")
+        row = self.disk()["qBittorrent"]; self.assertEqual((row["dit"], row["entendu"]), ("kiou bit torrent", ["qubit torrent", "cubit torrent"]))
+        self.assertEqual(page.inner_text("#cnAdd"), "Ajouter au carnet"); self.assertTrue(page.is_hidden("#cnCancel"))
+        page.click("#cnList .voice-item >> text=✎ Modifier"); page.fill("#cnMot", "autre mot"); page.click("#cnAdd")
+        self.assertIn("retire-le puis ajoute le nouveau", page.inner_text("#cnStatus")); self.assertEqual(sorted(self.disk()), ["qBittorrent"])
+        page.fill("#cnMot", "QBITTORRENT"); page.fill("#cnDit", ""); page.click("#cnAdd")
+        page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('relu depuis le fichier')")
+        row = self.disk()["QBITTORRENT"]; self.assertEqual((row["dit"], len(row["entendu"])), ("", 2), "la casse peut changer, la prononciation vide = lire normalement")
+        page.click("#cnList .voice-item >> text=✎ Modifier"); page.click("#cnCancel")
+        self.assertEqual((page.input_value("#cnMot"), page.inner_text("#cnAdd")), ("", "Ajouter au carnet")); self.assertEqual(self.errors, [])
+
+    def test_04_retirer_une_variante_ne_retire_pas_un_mot_homonyme(self):
+        page = self.page()
+        self.add(page, "Alpha", "", "Beta ; Bêta"); self.add(page, "Beta", "bêta")
+        page.click("#cnList .voice-item[data-mot='Alpha'] >> text=« Beta » → Alpha >> button")
+        page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('n’est plus corrigé')")
+        rows = self.disk(); self.assertEqual(sorted(rows), ["Alpha", "Beta"]); self.assertEqual(rows["Alpha"]["entendu"], ["Bêta"]); self.assertEqual(rows["Beta"]["dit"], "bêta")
+        page.click("#cnUndo"); page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('remis dans le carnet')")
+        self.assertEqual(self.disk()["Alpha"]["entendu"], ["Bêta", "Beta"]); self.assertTrue(page.is_hidden("#cnUndo")); self.assertEqual(self.errors, [])
+
+    def test_05_retirer_un_mot_puis_le_remettre_a_l_identique(self):
+        page = self.page()
+        self.add(page, "qBittorrent", "cu bit torrent", "qubit torrent ; cubit torrent")
+        page.click("#cnList .voice-item >> text=🗑 Retirer")
+        page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('retiré du carnet')")
+        self.assertEqual(self.disk(), {}); self.assertFalse(page.is_hidden("#cnUndo")); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
+        page.click("#cnUndo"); page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('remis dans le carnet')")
+        row = self.disk()["qBittorrent"]; self.assertEqual((row["dit"], row["entendu"]), ("cu bit torrent", ["qubit torrent", "cubit torrent"]))
+        self.assertEqual(self.errors, [])
+
+    def test_06_essai_d_une_phrase_dans_les_deux_sens(self):
+        page = self.page()
+        self.add(page, "qBittorrent", "cu bit torrent", "qubit torrent")
+        page.fill("#cnTry", "Mon qBittorrent est ouvert"); page.click("#cnTryBtn")
+        page.wait_for_function("()=>document.getElementById('cnTryOut').textContent.includes('Lu à voix haute')")
+        out = page.inner_text("#cnTryOut"); self.assertIn("« Mon cu bit torrent est ouvert »", out); self.assertIn("La dictée ne change rien", out)
+        page.fill("#cnTry", "mon qubit torrent est ouvert"); page.press("#cnTry", "Enter")
+        page.wait_for_function("()=>document.getElementById('cnTryOut').textContent.includes('Corrigé à la dictée')")
+        self.assertIn("« mon qBittorrent est ouvert »", page.inner_text("#cnTryOut"))
+        page.fill("#cnTry", ""); page.click("#cnTryBtn"); self.assertIn("Écris une phrase", page.inner_text("#cnTryOut")); self.assertEqual(self.errors, [])
+
+    def test_07_chercher_dans_le_carnet(self):
+        page = self.page()
+        for mot in ("ASUS", "qBittorrent", "Kubernetes"):
+            self.add(page, mot, "x " + mot.lower())
+        page.fill("#cnFilter", "qbit")
+        self.assertEqual(page.eval_on_selector_all("#cnList .voice-item", "els=>els.map(e=>e.dataset.mot)"), ["qBittorrent"]); self.assertIn("1 affiché", page.inner_text("#cnCount"))
+        page.fill("#cnFilter", "zzz"); self.assertIn("Aucun mot ne correspond", page.inner_text("#cnList"))
+        page.fill("#cnFilter", ""); self.assertEqual(len(page.query_selector_all("#cnList .voice-item")), 3); self.assertEqual(self.errors, [])
+
+    def test_08_le_chat_ouvre_le_carnet_et_les_phrases_du_carnet_restent_au_serveur(self):
+        page = self.open_page(self.CONFIG)
+        for n, phrase in enumerate(("Ouvre le carnet de mots", "Jarvis, montre-moi le carnet de mots s'il te plaît", "affiche l'onglet du carnet de mots."), start=1):
+            page.fill("#messageInput", phrase); page.click("#sendButton")
+            page.wait_for_selector("#cnModal:not(.hidden)")
+            page.wait_for_function("k=>document.querySelectorAll('.message.assistant').length>=k", arg=n)
+            self.assertIn("Voici le carnet de mots", page.evaluate("()=>[...document.querySelectorAll('.message.assistant .bubble')].pop().textContent"))
+            page.click("#cnClose")
+        page.fill("#messageInput", "Prononce ASUS comme azouss"); page.click("#sendButton")
+        page.wait_for_function("()=>document.querySelectorAll('.message.assistant').length>=4", timeout=20000)
+        self.assertFalse(page.is_visible("#cnModal"), "une vraie demande du carnet part au serveur, elle n'ouvre pas la fenêtre")
+        self.assertEqual(self.disk()["ASUS"]["dit"], "azouss")
+        page.wait_for_function("()=>carnetSpoken('Mon ASUS')==='Mon azouss'", timeout=5000)
+        self.assertEqual(self.errors, [])
+
+    def test_09_les_voix_microsoft_lisent_comme_dit_le_carnet(self):
+        self.V.carnet_set("ASUS", dit="azouss"); self.V.carnet_set("GTX", dit="gé té ix"); self.V.carnet_set("GTX 960M", dit="gé té ix neuf cent soixante M")
+        self.V.carnet_set("Mot seul", entendu=["mauvaise"]); self.V.carnet_set("Café-bar", dit="café bar")
+        page = self.open_page(self.CONFIG)
+        page.wait_for_function("()=>carnetRules.length===4", timeout=5000)
+        said = lambda t: page.evaluate("t=>ttsSpoken(t)", t)
+        self.assertEqual(said("Mon ASUS est arrivé, asus aussi, mais ASUSTeK non."), "Mon azouss est arrivé, azouss aussi, mais ASUSTeK non.")
+        self.assertEqual(said("Une GTX 960M puis une GTX."), "Une gé té ix neuf cent soixante M puis une gé té ix.", "l'expression la plus longue passe avant")
+        self.assertEqual(said("Au café-bar, l'ASUS."), "Au café bar, l'azouss.")
+        self.assertEqual(said("Rien à changer ici."), "Rien à changer ici.")
+        self.assertEqual(said("**ASUS** est là."), "azouss est là.", "la mise en forme markdown part, le carnet s'applique")
+        page.evaluate("()=>{window.__dit=[];speechSynthesis.speak=u=>{window.__dit.push(u.text)};speechSynthesis.cancel=()=>{}}")
+        page.evaluate("()=>speakMessage('Mon ASUS est là.', document.createElement('button'), document.createElement('div'), document.createElement('div'))")
+        self.assertEqual(page.evaluate("()=>window.__dit"), ["Mon azouss est là."])
+        page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
+        page.fill("#cnTry", "Mon ASUS est ouvert."); page.click("#cnListen")
+        page.wait_for_function("()=>window.__dit.length===2"); self.assertEqual(page.evaluate("()=>window.__dit[1]"), "Mon azouss est ouvert.")
+        self.assertIn("voix Microsoft", page.inner_text("#cnTryOut")); self.assertEqual(self.errors, [])
+
+    def test_10_une_modification_dans_l_onglet_change_tout_de_suite_la_lecture(self):
+        page = self.page()
+        self.assertEqual(page.evaluate("()=>carnetSpoken('Mon ASUS')"), "Mon ASUS")
+        self.add(page, "ASUS", "azouss")
+        self.assertEqual(page.evaluate("()=>ttsSpoken('Mon ASUS.')"), "Mon azouss.")
+        page.click("#cnList .voice-item >> text=🗑 Retirer"); page.wait_for_function("()=>document.getElementById('cnStatus').textContent.includes('retiré')")
+        self.assertEqual(page.evaluate("()=>ttsSpoken('Mon ASUS.')"), "Mon ASUS."); self.assertEqual(self.errors, [])
+
+    def test_11_module_absent_le_dit_sans_casser_la_page(self):
+        J._MODULES.pop("studio_vocal", None)
+        page = self.open_page(self.CONFIG)
+        page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
+        page.wait_for_function("()=>document.getElementById('cnList').textContent.includes('pas disponible')")
+        self.assertTrue(page.is_disabled("#cnAdd")); self.assertEqual(page.evaluate("()=>ttsSpoken('Mon ASUS.')"), "Mon ASUS.")
+        self.assertEqual([e for e in self.errors if "pageerror" in e or "TypeError" in e], [])
