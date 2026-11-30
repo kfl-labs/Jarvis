@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-MODULE = {"id": "studio_vocal", "name": "Studio vocal XTTS", "icon": "🎙", "version": "1.7.0",
+MODULE = {"id": "studio_vocal", "name": "Studio vocal XTTS", "icon": "🎙", "version": "1.7.1",
           "title": "Studio vocal XTTS — clonage sur demande", "max_body": 150 * 1024 * 1024 + 65536}
 
 
@@ -871,6 +871,23 @@ def carnet_remove(mot):
     return changed
 
 
+def carnet_remove_variant(mot, variant):
+    """V1.7.1 : retire UNE variante entendue d'un mot précis (le mot reste dans le carnet). Ne touche jamais un autre mot qui s'écrirait comme la variante."""
+    mkey = _carnet_key(_carnet_text(mot, 60))
+    vkey = _carnet_key(_carnet_text(variant, 60))
+    with _CARNET_LOCK:
+        entries = carnet_load()
+        changed = False
+        for e in entries:
+            if _carnet_key(e["mot"]) == mkey:
+                before = len(e["entendu"])
+                e["entendu"] = [x for x in e["entendu"] if _carnet_key(x) != vkey]
+                changed = changed or len(e["entendu"]) != before
+        if changed:
+            carnet_save(entries)
+    return changed
+
+
 def _carnet_regex(phrase):
     parts = [re.escape(p) for p in str(phrase).split()]
     return re.compile(r"(?<![\w])" + r"\s+".join(parts) + r"(?![\w])", re.IGNORECASE)
@@ -1217,6 +1234,8 @@ def handle(method, sub, query, body, ctx):
                 text = str(data.get("text", ""))[:2000]
                 return 200, {"lu": carnet_apply_tts(text), "dicte": carnet_apply_stt(text)}, None
             if sub == "/carnet/delete":
+                if str(data.get("de", "")).strip():          # V1.7.1 : {"de": mot, "mot": variante} = retire seulement cette variante de ce mot
+                    return 200, {"ok": True, "removed": carnet_remove_variant(data.get("de", ""), data.get("mot", "")), "entries": carnet_load()}, None
                 return 200, {"ok": True, "removed": carnet_remove(data.get("mot", "")), "entries": carnet_load()}, None
             heard = data.get("entendu")
             if isinstance(heard, str):

@@ -13,7 +13,7 @@ you can inspect and a confirmation before anything risky.
   dictation with faster-whisper, replies read aloud. A French "dictation-tolerant" layer understands homophones, conjugations and
   several orders in one sentence (covered by about 1,700 automated tests).
 * **Modules**, each one a single file in `modules/`, all commandable from the chat:
-  * **Windows assistant** and **Screen**: find files in folders you allowed, tidy up, read and drive windows (place side by side, volume, control panels).
+  * **Windows assistant** and **Screen**: find files in folders you allowed, tidy up, read and drive windows (place side by side, volume, control panels). A name misheard by dictation ("cubit torrent") that *sounds like* an open window or an installed app is offered back ("Is it qBittorrent?") and never acted on without your yes; the yes also remembers the name.
   * **Files**: sort a folder by type (with an undo), look for files by name.
   * **Map**: maps your fixed disks (read-only, file contents are never read), finds a folder from a vague name ("my images folder"),
     finds identical duplicates and removes the extra copies after a plan and your confirmation (to the Recycle Bin, byte-by-byte check first).
@@ -23,6 +23,8 @@ you can inspect and a confirmation before anything risky.
   * **Voice studio**: voice profiles and cloned voice (XTTS-v2).
   * **Browser**: explores a site and guides you to a page, with permissions (Playwright / Chromium).
   * **Mails**: read, summarise, sort, archive, draft and send (after your check) with the Google and Microsoft mail accounts you connect yourself.
+  * **Documents**: drag, paste (Ctrl+V) or attach (📎) text, Markdown, CSV, JSON, code, Word, Excel, PowerPoint, PDF files and images to the chat; Jarvis answers from their content, which is never stored in the conversation.
+    Images are read by a small local vision model (`qwen3-vl:4b` through Ollama) that Jarvis downloads only after your OK; without it Jarvis says it cannot see the image instead of guessing.
 * **Running tasks panel.** Everything working in the background (images, audio, map, code…) appears in one panel with a Stop button.
 * **Safety by design.** Payments and banking are blocked without exception, passwords are never read or typed, captchas are never solved
   (Jarvis pauses and you do it), deletions go to the Recycle Bin after confirmation, nothing sensitive happens silently,

@@ -13,3 +13,6 @@ ctranslate2==4.8.4
 onnxruntime==1.31.1
 tokenizers==0.23.3
 huggingface_hub==2.3.0
+
+# Lecture des PDF glissés dans le chat (module Documents). Facultative : sans elle Jarvis lit tout le reste et dit qu'il lui manque pypdf pour les PDF.
+pypdf==6.17.0

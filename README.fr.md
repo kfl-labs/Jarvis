@@ -13,7 +13,7 @@ vérifiables et une confirmation avant tout geste risqué.
   dictée avec faster-whisper, réponses lues à voix haute. Une couche de compréhension du français dicté (homophones, conjugaisons, plusieurs ordres dans une phrase)
   est couverte par environ 1 700 tests automatiques.
 * **Modules**, chacun étant un seul fichier de `modules/`, tous commandables depuis le chat :
-  * **Assistant Windows** et **Écran** : trouver des fichiers dans les dossiers autorisés, ranger, lire et piloter des fenêtres (côte à côte, volume, panneaux de configuration).
+  * **Assistant Windows** et **Écran** : trouver des fichiers dans les dossiers autorisés, ranger, lire et piloter des fenêtres (côte à côte, volume, panneaux de configuration). Un nom mal dicté (« cubit torrent ») qui *se dit comme* une fenêtre ouverte ou une application installée est proposé en retour (« C'est bien qBittorrent ? ») et jamais exécuté sans votre « oui » ; le « oui » retient aussi le nom.
   * **Fichiers** : ranger un dossier par type (avec annulation), chercher des fichiers par nom.
   * **Carte** : cartographie vos disques fixes (en lecture seule, le contenu des fichiers n'est jamais lu), retrouve un dossier à partir d'un nom approximatif (« mon dossier images »),
     repère les doublons identiques et supprime les copies en trop après un plan et votre confirmation (vers la Corbeille, avec comparaison octet par octet avant).
@@ -23,6 +23,8 @@ vérifiables et une confirmation avant tout geste risqué.
   * **Studio vocal** : profils de voix et voix clonée (XTTS-v2).
   * **Navigateur** : explore un site et vous guide vers une page, avec autorisations (Playwright / Chromium).
   * **Mails** : lire, résumer, trier, archiver, rédiger et envoyer (après votre vérification) avec les comptes Google et Microsoft que vous connectez vous-même.
+  * **Documents** : glissez, collez (Ctrl+V) ou joignez (📎) dans le chat des fichiers texte, Markdown, CSV, JSON, code, Word, Excel, PowerPoint, PDF et des images ; Jarvis répond d'après leur contenu, jamais enregistré dans la conversation.
+    Les images sont lues par un petit modèle de vision local (`qwen3-vl:4b` via Ollama) que Jarvis ne télécharge qu'après votre « OK » ; sans lui, Jarvis dit qu'il ne peut pas voir l'image au lieu de deviner.
 * **Panneau « Tâches en cours ».** Tout ce qui travaille en arrière-plan (images, audio, carte, code…) apparaît dans un seul panneau, avec un bouton Arrêter.
 * **Sécurité dès la conception.** Paiements et banque bloqués sans exception, mots de passe jamais lus ni tapés, captchas jamais résolus
   (Jarvis s'arrête et c'est vous qui le faites), suppressions vers la Corbeille après confirmation, rien de sensible en silence,

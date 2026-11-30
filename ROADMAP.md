@@ -30,9 +30,15 @@ Related agentic directions:
 
 ## 2. Reading and understanding what you hand to Jarvis
 
-* **Drag and drop / paste in the chat** (files, screenshots, text) with a small chip under the input box to remove an item.
-* **Documents:** text, Markdown, CSV, JSON, code, Word, Excel and PDFs with text; answer from the content (summary, key points, a precise question, errors). A document that is too long is cut with an explicit warning; scanned PDFs need OCR and are refused with a clear message for now.
-* **Images and screenshots:** needs a local vision model (to be chosen and measured), added to the installer and checked against the memory budget of the card.
+**Built (V8.76 to V8.77), module `documents`:**
+* **Drag and drop, paste (Ctrl+V) or the 📎 button** in the chat, with a small chip (and a thumbnail for images) above the input box to remove an item.
+* **Documents:** text, Markdown, CSV, JSON, code, Word, Excel, PowerPoint and PDFs with text (the PDF reader `pypdf` is installed by `Installer_lecture_PDF.bat` or the installer); answer from the content (summary, key points, a precise question, errors). The file text is given to the model for that message only and never stored in the conversation. A document that is too long is cut with an explicit warning.
+* **Images and screenshots:** read by a small **local vision model** through Ollama (`qwen3-vl:4b` by default, about 3.3 GB; `2b` and `8b` can be chosen). Jarvis downloads it **only after you say OK** ("install the vision model"), follows the download in the running-tasks panel and checks Ollama's list at the end before saying it is ready. The page shrinks big photos (1280 px) before sending. Without the model, Jarvis says it cannot see the image: it never guesses. A small model can be wrong: its description is given as such.
+
+**Still to do:**
+* **Scanned PDFs** need text recognition (OCR) and are refused with a clear message for now.
+* **Search by content:** find and sort files on the whole disk from what is *inside* documents and images (text index, image descriptions), not only from names.
+* Measure the vision model against the memory budget of small cards, and offer the right size at installation.
 
 ## 3. Better on modest machines
 
@@ -68,6 +74,7 @@ Related agentic directions:
 
 ## 7. Quality and understanding
 
+* **Built (V8.78): misheard names.** Names are compared by *sound* (French pronunciation) as well as by letters, so "qubitorent", "cubit torrent" or "QB torrent" all point to qBittorrent. A close sound is a hint, not proof: Jarvis asks "Is it this one?" and acts only after your yes, then remembers the name. Still to do: the same sound matching for files and folders, and for names heard by the voice engine in other languages.
 * A post-filter that catches false claims from the language model ("done", "no duplicates found") before they are shown.
 * A better understanding layer based on a small local model for what the rules do not recognise.
 * Studio image-to-image and retouching from a real or generated image ("change the head").
