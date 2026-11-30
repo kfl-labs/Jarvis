@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.74.0"
+VERSION = "8.74.1"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -832,7 +832,7 @@ function vsSave(){try{localStorage.setItem('jarvis_settings',JSON.stringify(VS))
 const vsThreshold=()=>0.04-(Math.max(1,Math.min(10,VS.sens))-1)*(0.04-0.006)/9;
 // V8.70 : seuil de COUPURE = base basse ; plus haut seulement si le micro entend Jarvis (écho mesuré ×1,25, +0,35 par sonde qui a montré que c'était lui). Ce n'est plus le seuil qui tranche entre écho et voix : c'est la sonde.
 const voiceBargeThreshold=()=>{const base=Math.max(0.009,vsThreshold()*0.7);const echoPart=voiceEchoLive>0.45*vsThreshold()?voiceEchoLive*(1.25+0.35*Math.min(4,voiceProbeEchoCount)):0;return Math.max(base,Math.min(0.08,voiceEchoFloor),echoPart)};
-function voiceLog(o){try{fetch('/api/voice/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o),keepalive:true}).catch(()=>{})}catch(e){}}       // sensibilité 1..10 -> seuil de niveau (RMS)
+function voiceLog(o){try{if(typeof micLabel==='string'&&micLabel&&!o.micro)o.micro=micLabel;fetch('/api/voice/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o),keepalive:true}).catch(()=>{})}catch(e){}}       // sensibilité 1..10 -> seuil de niveau (RMS)
 const vsSilenceMs=()=>Math.max(800,Math.min(4000,VS.silence*100));
 vsLoad();
 let micLabel='';
@@ -1437,29 +1437,65 @@ function voiceProbeStep(level,now){
   voiceProbe=null;
   const pk=p.peaks.length?Math.max(...p.peaks):0,need=Math.max(0.009,vsThreshold()*0.8);
   if(pk>need){voiceLog({event:'sonde_voix',niveau:+pk.toFixed(4),seuil:+need.toFixed(4),echo_mesure:+voiceEchoLive.toFixed(4),ms:Math.round(el)});voiceBargeNow(now,p.threshold,p.started,p.last,Math.max(p.cand,pk));return}
-  voiceProbeEchoCount++;voiceProbeCooldownUntil=now+1200+600*Math.min(4,voiceProbeEchoCount);
+  voiceProbeEchoCount++;voiceProbeCooldownUntil=now+1200+600*Math.min(4,voiceProbeEchoCount);try{micEchoNote()}catch(e){}
   voiceLog({event:'sonde_echo',niveau:+p.cand.toFixed(4),seuil:+need.toFixed(4),pic_micro:+pk.toFixed(4),echo_mesure:+voiceEchoLive.toFixed(4)});
   voiceInterruptStarted=0;voiceInterruptLast=0;voiceBargeCand=0;
   try{p.resume()}catch(e){try{stopActiveAudio();if(voicePlayback){const q=voicePlayback;voicePlayback=null;q.finish()}}catch(e2){}}
   if(voiceProbeEchoCount===2)micStatus.textContent='🔇 Ce micro m’entend parler : choisis le micro du casque dans le menu « Micro utilisé » (⚙).';
 }
 function micLooksLikeLoopback(label){return /\b(?:game|jeu|mixage|stereo mix|loopback|what u hear|wave out|sortie|speakers?|haut-?parleurs?|output|virtual cable|cable output)\b/i.test(String(label||''))}
-// V8.73.4 : une croix ✕ masque l'avertissement POUR CE MICRO (retenu dans le navigateur) ; il ne revient que pour un autre micro qui ressemble à une entrée reprenant le son de l'ordinateur.
-// Le nom seul peut se tromper (« Ligne (Astro A50 Game) » est bien le micro du casque) : c'est à l'utilisateur de dire que c'est le bon.
+// V8.73.4 : une croix ✕ masque l'avertissement POUR CE MICRO (retenu dans le navigateur).
+// V8.74.1 : le nom seul peut se tromper, c'est l'ÉCHO MESURÉ qui tranche. Quand Jarvis s'entend vraiment parler sur ce micro (2 fois ou plus pendant cette page : sonde « écho » ou écho détecté),
+// l'avertissement revient MÊME APRÈS UNE CROIX (elle ne le masque alors que jusqu'au rechargement) et propose en un clic un micro du même appareil qui ne reprend pas le son de l'ordinateur.
 const micWarnMem=new Set();      // si le navigateur refuse le stockage, la croix marche au moins jusqu'au prochain rechargement
+const micEcho=new Map(),micProofHidden=new Set();
+function micEchoCount(label){return micEcho.get(String(label||''))||0}
+function micEchoNote(){const k=String(micLabel||'');if(!k)return;micEcho.set(k,micEchoCount(k)+1);try{micWarnUpdate()}catch(e){}}
 function micWarnList(){try{const l=JSON.parse(localStorage.getItem('jarvis_mic_warn_off')||'[]');return Array.isArray(l)?l:[]}catch(e){return []}}      // liste abîmée ou stockage refusé = liste vide
 function micWarnHidden(label){return micWarnMem.has(String(label||''))||micWarnList().includes(String(label||''))}
 function micWarnHide(label){const l=micWarnList(),k=String(label||'');micWarnMem.add(k);if(!l.includes(k))l.push(k);try{localStorage.setItem('jarvis_mic_warn_off',JSON.stringify(l.slice(-30)))}catch(e){}}
+const MIC_GENERIC=new Set(['ligne','line','microphone','microphones','micro','mic','game','jeu','voice','voix','chat','input','entree','entrée','usb','audio','device','headset','casque','default','defaut','défaut','par','du','de','la','le','les','des','navigateur','communications','mixage','stereo','stéréo','mix','loopback','cable','output','sortie']);
+function micTokens(label){const s=String(label||'').toLowerCase().replace(/\([0-9a-f]{4}:[0-9a-f]{4}\)/g,' ');return new Set(s.split(/[^a-z0-9à-ÿ]+/).filter(t=>t.length>=2&&!/^\d+$/.test(t)&&!MIC_GENERIC.has(t)))}
+// Un autre micro du MÊME appareil (mots de marque en commun : « Astro », « A50 », « Realtek »…) qui ne ressemble pas à une entrée reprenant le son ; jamais un micro au hasard.
+function micBetterChoice(){
+  const sel=document.getElementById('micDevice');if(!sel)return null;
+  const cur=micTokens(micLabel);if(!cur.size)return null;
+  let best=null,score=0;
+  for(const o of sel.options){
+    if(!o.value||o.value==='default'||o.value==='communications')continue;
+    const lab=String(o.text||'');if(!lab||lab===micLabel||micLooksLikeLoopback(lab))continue;
+    let sc=0;for(const t of micTokens(lab))if(cur.has(t))sc++;
+    if(!sc)continue;
+    if(/^\s*(?:micro|microphone|mic|réseau de micro)/i.test(lab))sc+=0.5;
+    if(sc>score){score=sc;best={id:o.value,label:lab}}}
+  return best}
+function micUse(pick){
+  try{localStorage.setItem('jarvis_mic_id',pick.id)}catch(e){}
+  for(const id of ['micDevice','setMicDevice']){const s=document.getElementById(id);if(s&&[...s.options].some(o=>o.value===pick.id))s.value=pick.id}
+  voiceLog({event:'micro_bascule',micro:pick.label});
+  for(const id of ['micWarn','setMicWarn']){const w=document.getElementById(id);if(w)w.hidden=true}
+  try{micStatus.textContent='🎤 Micro changé : « '+pick.label.slice(0,60)+' ». Coupe puis relance « 🗣️ Vocal » (ou 🎤) pour qu’il soit pris en compte.'}catch(e){}
+}
 function micWarnUpdate(){
-  const bad=micLooksLikeLoopback(micLabel)&&!micWarnHidden(micLabel);
-  const txt='⚠️ « '+String(micLabel||'').slice(0,60)+' » ressemble à une entrée qui reprend le son de l’ordinateur : Jarvis s’y entend parler. Choisis le micro du casque dans ce menu.';
+  const label=String(micLabel||'');
+  const proof=micEchoCount(label)>=2&&!micProofHidden.has(label);
+  const bad=(micLooksLikeLoopback(label)&&!micWarnHidden(label))||proof;
+  const pick=bad?micBetterChoice():null;
+  const txt=proof?'⚠️ Sur « '+label.slice(0,60)+' », Jarvis s’entend parler (mesuré '+micEchoCount(label)+' fois) : il se coupe ou prend sa voix pour la tienne. Choisis un autre micro dans ce menu.'
+    :'⚠️ « '+label.slice(0,60)+' » ressemble à une entrée qui reprend le son de l’ordinateur : Jarvis s’y entend parler. Choisis le micro du casque dans ce menu.';
   for(const id of ['micWarn','setMicWarn']){const w=document.getElementById(id);if(!w)continue;w.hidden=!bad;
     if(bad){const span=document.createElement('span');span.textContent=txt;
-      const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='C’est le bon micro : ne plus afficher cet avertissement pour lui';x.setAttribute('aria-label','Masquer cet avertissement pour ce micro');
+      const x=document.createElement('button');x.type='button';x.textContent='✕';
+      x.title=proof?'Masquer jusqu’au rechargement de la page':'C’est le bon micro : ne plus afficher cet avertissement pour lui';x.setAttribute('aria-label','Masquer cet avertissement pour ce micro');
       x.style.cssText='background:none;border:0;color:inherit;cursor:pointer;font-size:15px;margin-left:10px;padding:0 4px;line-height:1';
-      x.addEventListener('click',()=>{micWarnHide(micLabel);micWarnUpdate();voiceLog({event:'micro_suspect_masque',micro:micLabel})});
-      w.replaceChildren(span,x)}}
-  if(bad&&micWarnUpdate.last!==micLabel){micWarnUpdate.last=micLabel;voiceLog({event:'micro_suspect',micro:micLabel})}
+      x.addEventListener('click',()=>{if(proof)micProofHidden.add(label);else micWarnHide(label);micWarnUpdate();voiceLog({event:'micro_suspect_masque',micro:label})});
+      const parts=[span,x];
+      if(pick){const u=document.createElement('button');u.type='button';u.textContent='Utiliser « '+pick.label.slice(0,50)+' »';u.title='Choisir ce micro (même appareil)';
+        u.style.cssText='margin-left:8px;cursor:pointer;font:inherit;font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid currentColor;background:none;color:inherit';
+        u.addEventListener('click',()=>micUse(pick));parts.push(u)}
+      w.replaceChildren(...parts)}}
+  const key=label+(proof?'|écho':'');
+  if(bad&&micWarnUpdate.last!==key){micWarnUpdate.last=key;voiceLog({event:proof?'micro_echo_prouve':'micro_suspect',micro:label})}
 }
 // Jarvis s'entend lui-même (son qui entre dans le micro par le système) : on ne le laisse plus se couper la parole, et on le retient pour les prochaines fois.
 // V8.69 : la case « Interrompre Jarvis avec ma voix » n'est JAMAIS décochée toute seule. Un faux déclenchement par l'écho relève le plancher du seuil (niveau qui l'a déclenché × 1,3) et est écrit au journal.
@@ -1468,6 +1504,7 @@ function voiceEchoLearned(){
   const before=voiceEchoFloor;
   voiceEchoFloor=Math.min(0.08,Math.max(voiceEchoFloor,(voiceLastInterruptLevel||voiceEchoLive||0.02)*1.3));   // V8.70 : plafonné (0,25 empêchait toute interruption après un faux déclenchement)
   voiceLog({event:'echo_detecte',plancher_avant:+before.toFixed(4),plancher_apres:+voiceEchoFloor.toFixed(4),niveau:+(voiceLastInterruptLevel||0).toFixed(4)});
+  try{micEchoNote()}catch(e){}
 }
 function voiceHeardNote(heard){voiceHeardLog.push({n:voiceNorm(heard),t:Date.now()});while(voiceHeardLog.length>12)voiceHeardLog.shift()}
 function ensureMic(){if(micRecording)return Promise.resolve();if(!micEnsuring)micEnsuring=startMic().finally(()=>{micEnsuring=null});return micEnsuring}
@@ -3354,7 +3391,8 @@ def rename_conversation(conversation_id, title):
         return cur.rowcount == 1
 
 
-_V869_VOICE_EVENTS = {"interruption", "echo_detecte", "lecture", "sonde_echo", "sonde_voix", "micro_suspect"}
+_V869_VOICE_EVENTS = {"interruption", "echo_detecte", "lecture", "sonde_echo", "sonde_voix", "micro_suspect",
+                      "micro_suspect_masque", "micro_echo_prouve", "micro_bascule"}      # V8.74.1 : croix ✕, écho mesuré sur ce micro, clic sur « Utiliser … »
 
 
 def _v869_voice_event(data):
@@ -13627,7 +13665,7 @@ def _v849_route(cid, message_text):
 #   « ma ville est Lyon » -> coordonnées trouvées via Open-Meteo (gratuit, sans clé) puis enregistrées ; « appelle-moi Alex » ; « quelle est ma ville ? ».
 #   Rien n'est inventé : si la ville n'est pas trouvée ou si le service est injoignable, rien n'est enregistré et Jarvis le dit.
 # =====================================================================================================
-_V850_CITY_SET = re.compile(r"^(?:ok |bon |alors )?(?:ma ville(?: de reference)?(?: (?:c['’ ]est|est|devient|sera))?|j['’ ]habite (?:a|au|en|dans)|changer? ma ville (?:pour|en|a))\s+([a-z0-9' \-]{2,40})$")
+_V850_CITY_SET = re.compile(r"^(?:ok |bon |alors )?(?:ma ville(?: de reference)?(?: (?:c['’ ]est|est|devient|sera))?|j['’ ]habite (?:a|au|en|dans)|changer? ma ville (?:pour|en|a))\s+([a-z0-9' \-]{2,40}(?:\s*[,(]\s*\d{2} ?\d{3}\)?)?)$")
 _V850_NAME_SET = re.compile(r"^(?:ok |bon |alors )?(?:je m['’ ]appelle|appelle[- ]moi(?: plutot)?|tu peux m['’ ]appeler|mon prenom (?:est|c['’ ]est))\s+([a-z' \-]{2,30})$")
 _V850_LOCATE = re.compile(r"^(?:ok |bon |alors )?(?:localise[- ]moi|detecte ma (?:ville|position)|trouve ma (?:ville|position)|ou suis[- ]je|utilise ma position(?: windows)?|regle ma ville (?:automatiquement|toi[- ]meme))$")
 _V850_LOCATE_IP = re.compile(r"^(?:ok|bon|alors|oui)?[ ,]*(?:localise[- ]moi|detecte ma ville|trouve ma ville|utilise)?[ ,]*(?:par|avec|via|grace a|en utilisant) (?:mon |l['’ ]|mon adresse |l['’ ]adresse )?(?:adresse )?ip$")
@@ -13689,13 +13727,13 @@ def _v850_config_route(message_text):
         wanted = _v849_span(raw, off, m, 1)
         if not wanted or wanted.split()[0].lower() in _V850_NOT_A_NAME:
             return None
+        city_txt, code = _v874_split_postcode(wanted)                    # V8.74.1 : « Saint-Rémy 79410 » départage les communes du même nom
         try:
-            found = CFG.geocode(wanted)
+            found = CFG.geocode(city_txt, postcode=code) if city_txt and code else CFG.geocode(city_txt or code)
         except LookupError as exc:
             return ("reply", "Je n'ai pas pu régler ta ville : " + str(exc) + ". Rien n'a été changé ; réessaie en précisant (par exemple « ma ville est Lyon, France »).")
         city = CFG.set_city(found["name"], found["latitude"], found["longitude"], found.get("timezone") or "auto")
-        where = ", ".join(x for x in (found.get("admin"), found.get("country")) if x)
-        return ("reply", "C'est noté : ta ville est " + city["name"] + (" (" + where + ")" if where else "") + ". Je l'utiliserai pour la météo. "
+        return ("reply", "C'est noté : ta ville est " + city["name"] + _v874_where(found) + ". Je l'utiliserai pour la météo." + _v874_code_note(found) + " "
                 "Si la reconnaissance vocale écrit mal son nom, tu peux ajouter des variantes dans « aliases » du fichier jarvis_config.json.")
     return None
 
@@ -13808,6 +13846,35 @@ def _v874_start(conversation_id):
         return text
 
 
+_V874_POSTCODE = re.compile(r"(?<![\d])\(?\b((?:0[1-9]|[1-8]\d|9[0-8])\s?\d{3})\b\)?(?![\d])")
+
+
+def _v874_split_postcode(text):
+    """V8.74.1 : « Saint-Rémy. 79 410. » -> ("Saint-Rémy", "79410") ; « 79410 Saint-Rémy » et « Saint-Rémy (79410) » aussi. Sans code : (texte, "")."""
+    text = str(text or "")
+    m = _V874_POSTCODE.search(text)
+    if not m:
+        return re.sub(r"\s+", " ", text).strip(" .,;:!?\"«»()-"), ""
+    code = re.sub(r"\s", "", m.group(1))
+    rest = re.sub(r"\s+", " ", text[:m.start()] + " " + text[m.end():]).strip(" .,;:!?\"«»()-")
+    return rest, code
+
+
+def _v874_where(found):
+    """« (79410, Nouvelle-Aquitaine, France) » : le code n'est affiché que s'il a été CONFIRMÉ par le service de recherche."""
+    where = ", ".join(x for x in (found.get("postcode"), found.get("admin"), found.get("country")) if x)
+    return " (" + where + ")" if where else ""
+
+
+def _v874_code_note(found):
+    if found.get("postcode_unverified"):
+        return (" Attention : je n'ai pas pu confirmer le code postal " + found["postcode_unverified"] + " pour cette commune ; si ce n'est pas la tienne, "
+                "redis « ma ville est … » en la précisant.")
+    if found.get("code_seul"):
+        return " (Un code postal peut couvrir plusieurs communes : si ce n'est pas la tienne, dis « ma ville est … » avec son nom.)"
+    return ""
+
+
 def _v874_clauses(raw):
     parts = re.split(r"[,;.!?]+|\s+(?:et|puis|mais|alors)\s+", str(raw or ""))
     return [p.strip() for p in parts if p and p.strip()]
@@ -13843,6 +13910,10 @@ def _v874_slots(raw):
             wanted = _v849_span(clause, off, m, 1)
             if wanted and wanted.split()[0].lower() not in _V850_NOT_A_NAME:
                 got["city"] = wanted
+    if "city" in got and not _V874_POSTCODE.search(got["city"]):          # V8.74.1
+        code = _v874_split_postcode(raw)[1]
+        if code:
+            got["city"] += " " + code
     return got
 
 
@@ -13862,6 +13933,9 @@ def _v874_bare_name(raw):
 def _v874_bare_city(raw):
     """Réponse nue à « dans quelle ville habites-tu ? » : un à cinq mots, aucun mot de commande (la recherche de la ville tranchera ensuite)."""
     text = re.sub(r"\s+", " ", str(raw or "")).strip(" .,;:!?\"«»")
+    text, code = _v874_split_postcode(text)                             # V8.74.1 : « Saint-Rémy. 79 410. » -> ville + code postal
+    if not text and code:
+        return code                                                     # un code postal seul
     prep = re.match(r"^(?:a|en|dans|sur|pres de|vers)\s+(?=\S)", _v849_fold(text))
     if prep:
         text = text[prep.end():]                                        # « à Lyon » -> « Lyon »
@@ -13870,7 +13944,7 @@ def _v874_bare_city(raw):
         return None
     if any(not re.fullmatch(r"[a-z][a-z'\-]*", w) for w in words) or _v874_has_command_word(words):
         return None
-    return text
+    return (text + " " + code) if code else text
 
 
 def _v874_apply_name(name):
@@ -13879,13 +13953,13 @@ def _v874_apply_name(name):
 
 def _v874_apply_city(wanted):
     """(réussi, texte, injoignable) — rien n'est inventé : ville introuvable ou service injoignable = rien d'enregistré."""
+    city_txt, code = _v874_split_postcode(wanted)
     try:
-        found = CFG.geocode(wanted)
+        found = CFG.geocode(city_txt, postcode=code) if city_txt and code else CFG.geocode(city_txt or code)
     except LookupError as exc:
         return False, "Je n'ai pas pu régler ta ville : " + str(exc) + ". Rien n'a été enregistré.", "injoignable" in str(exc)
     city = CFG.set_city(found["name"], found["latitude"], found["longitude"], found.get("timezone") or "auto")
-    where = ", ".join(x for x in (found.get("admin"), found.get("country")) if x)
-    return True, "C'est noté : ta ville est " + city["name"] + (" (" + where + ")" if where else "") + ". Je l'utiliserai pour la météo.", False
+    return True, "C'est noté : ta ville est " + city["name"] + _v874_where(found) + ". Je l'utiliserai pour la météo." + _v874_code_note(found), False
 
 
 def _v874_yesno(n):
