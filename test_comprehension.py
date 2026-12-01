@@ -2334,8 +2334,8 @@ class V829(unittest.TestCase):
 
     def test_page_and_button(self):
         page = self.req("GET", "/")[1].decode()
-        self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal XTTS — clonage sur demande", page)
-        self.assertIn("Module · V1.7.1", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
+        self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal — XTTS et Chatterbox, clonage sur demande", page)
+        self.assertIn("Module · V1.8.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
 
     def test_core_page_has_no_dangling_references(self):
         import re as _re
@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.78.0")
+        self.assertEqual(J.VERSION, "8.79.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.78.0")
+        self.assertEqual(J.VERSION, "8.79.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.78.0")
+        self.assertEqual(J.VERSION, "8.79.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.78.0")
+        self.assertEqual(J.VERSION, "8.79.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.78.0")
+        self.assertEqual(J.VERSION, "8.79.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.78.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.79.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
 
 
 # =====================================================================================================================
@@ -17186,7 +17186,7 @@ class V08660RoutageEtPages(unittest.TestCase):
     # ---- routage du chat
     def test_01_les_modules_sont_charges(self):
         self.assertEqual({k: v["state"] for k, v in J._MODULES.items()}, {"ecran": "ok", "fichiers": "ok", "atelier_coupe": "ok", "studio_audio": "ok", "studio_vocal": "ok"})
-        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.3", "studio_audio": "1.5.3", "studio_vocal": "1.7.1"})
+        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.3", "studio_audio": "1.5.3", "studio_vocal": "1.8.0"})
 
     def test_02_chaque_phrase_va_au_bon_module(self):
         A = self.A
@@ -23216,7 +23216,7 @@ class V08750CarnetServeur(unittest.TestCase):
         self.assertEqual((code, payload["removed"], [e["mot"] for e in payload["entries"]]), (200, True, ["Alpha"]))
 
     def test_04_version_du_module(self):
-        self.assertEqual(self.V.MODULE["version"], "1.7.1")
+        self.assertEqual(self.V.MODULE["version"], "1.8.0")
 
 
 class V08750CarnetOnglet(unittest.TestCase):
@@ -23256,7 +23256,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.78.0")
+        self.assertEqual(J.VERSION, "8.79.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -24344,3 +24344,581 @@ class V08780NomsMalDictes(unittest.TestCase):
             got = J._v873_clause(text)
             self.assertIsNotNone(got, text); self.assertEqual(got[:2], expected, text)
         self.assertIsNone(J._v873_clause("Mets la table"), "pas un geste de fenêtre")
+
+
+# =====================================================================================================================================
+# V8.79.0 / Studio vocal 1.8.0 — second moteur de voix CHATTERBOX (usage commercial) à côté de XTTS (non commercial), ligne de choix en haut de la
+# page, encart d'émotion. Aucun vrai modèle ici : faux « chatterbox.mtl_tts », faux service HTTP ; la vraie installation sur Windows est à essayer.
+# =====================================================================================================================================
+def _fake_wav(seconds=0.2, sr=16000):
+    import wave, struct, math, io
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(struct.pack("<%dh" % int(sr * seconds), *[int(6000 * math.sin(2 * math.pi * 300 * k / sr)) for k in range(int(sr * seconds))]))
+    return buf.getvalue()
+
+
+class _FakeUrlResp:
+    def __init__(self, audio=b"RIFFfake", engine="chatterbox"):
+        self.audio = audio
+        self.headers = {"Content-Type": "audio/wav", "X-Jarvis-Device": "cuda", "X-Jarvis-Seconds": "2.5", "X-Jarvis-Speed": "1.0",
+                        "X-Jarvis-Fallback": "0", "X-Jarvis-Engine": engine}
+    def read(self): return self.audio
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+class V08790Moteurs(V829):
+    """Studio vocal 1.8.0 : choix du moteur (retenu sur disque), réglages d'émotion, lecture, arrêt du bon service, chat."""
+
+    def setUp(self):
+        super().setUp()
+        VM = self.VM
+        VM.ENGINE_FILE = self.tmp / "moteur_vocal.json"
+        VM.CB_PYTHON = self.tmp / "venv_chatterbox" / "Scripts" / "python.exe"
+        VM.CB_INSTALL_OK = self.tmp / "venv_chatterbox" / "installe.ok"
+        VM.CB_SERVICE_SCRIPT = self.tmp / "jarvis_chatterbox_service.py"
+        VM.CB_LOG_PATH = self.tmp / "jarvis_chatterbox_service.log"
+        VM.TTS_PYTHON = self.tmp / "venv" / "Scripts" / "python.exe"
+        VM.TTS_PYTHON_GPU = self.tmp / "venv_gpu" / "Scripts" / "python.exe"
+
+    def install_cb(self):
+        self.VM.CB_PYTHON.parent.mkdir(parents=True, exist_ok=True)
+        self.VM.CB_PYTHON.write_bytes(b"x"); self.VM.CB_SERVICE_SCRIPT.write_text("# service", encoding="utf-8")
+
+    def voice(self):
+        v = self.create("Voix cb")
+        (self.VM.get_profile_folder(v["id"]) / "reference_01.wav").write_bytes(b"x")
+        return v
+
+    def get_moteur(self):
+        st, data = self.req("GET", "/api/mod/studio_vocal/moteur"); self.assertEqual(st, 200); return json.loads(data)
+
+    def test_01_xtts_par_defaut_et_description_complete(self):
+        d = self.get_moteur()
+        self.assertEqual((d["engine"], d["chosen"], d["busy"]), ("xtts", "xtts", False))
+        eng = {e["id"]: e for e in d["engines"]}
+        self.assertFalse(eng["xtts"]["commercial"]); self.assertTrue(eng["chatterbox"]["commercial"]); self.assertFalse(eng["chatterbox"]["installed"])
+        self.assertIn("non commercial", eng["xtts"]["licence"].lower()); self.assertIn("MIT", eng["chatterbox"]["licence"]); self.assertIn("filigrane", eng["chatterbox"]["licence"])
+        cb = d["chatterbox"]
+        self.assertEqual((cb["language"], cb["exaggeration"], cb["cfg_weight"], cb["temperature"], cb["chat"], cb["preset"]), ("fr", 0.5, 0.5, 0.8, False, "naturel"))
+        self.assertEqual(len(cb["languages"]), 23); self.assertEqual(cb["ranges"]["exaggeration"], {"min": 0.25, "max": 2.0, "default": 0.5})
+        self.assertEqual([p["id"] for p in cb["presets"]], ["naturel", "calme", "expressif", "dessin_anime", "theatral"])
+        for p in cb["presets"]:
+            self.assertEqual(self.VM.cb_params(p)["exaggeration"], p["exaggeration"], "chaque style de départ reste dans les limites du moteur")
+        self.assertFalse(self.VM.ENGINE_FILE.exists(), "lire ne crée aucun fichier")
+
+    def test_02_chatterbox_non_installe_refuse_avec_la_marche_a_suivre(self):
+        st, data = self.post_json("/moteur", {"engine": "chatterbox"})
+        self.assertEqual(st, 409); self.assertIn("Installer_Chatterbox.bat", json.loads(data)["error"])
+        self.assertFalse(self.VM.ENGINE_FILE.exists()); self.assertEqual(self.get_moteur()["engine"], "xtts")
+        self.assertEqual(self.post_json("/moteur", {"engine": "piper"})[0], 400)
+
+    def test_03_choix_retenu_sur_disque_et_l_autre_service_est_arrete(self):
+        self.install_cb(); stopped = []
+        self.VM._engine_running = lambda e: e == "xtts"
+        self.VM.stop_service = lambda force=False, engine="xtts": (stopped.append(engine) or (200, {"ok": True, "stopped": True}))
+        st, data = self.post_json("/moteur", {"engine": "chatterbox"}); d = json.loads(data)
+        self.assertEqual(st, 200, d); self.assertEqual(d["engine"], "chatterbox"); self.assertIn("Chatterbox est maintenant le moteur", d["message"]); self.assertIn("arrêté", d["message"])
+        self.assertEqual(stopped, ["xtts"], "la carte graphique est rendue par l'ancien moteur")
+        self.assertEqual(json.loads(self.VM.ENGINE_FILE.read_text(encoding="utf-8"))["moteur"], "chatterbox", "relu sur le disque")
+        self.assertEqual(self.get_moteur()["engine"], "chatterbox")
+        self.VM._engine_running = lambda e: False; stopped.clear()
+        self.assertEqual(self.post_json("/moteur", {"engine": "xtts"})[0], 200); self.assertEqual(self.get_moteur()["engine"], "xtts"); self.assertEqual(stopped, [])
+
+    def test_04_chatterbox_desinstalle_retour_silencieux_a_xtts(self):
+        self.install_cb(); self.assertEqual(self.post_json("/moteur", {"engine": "chatterbox"})[0], 200)
+        self.VM.CB_PYTHON.unlink()
+        d = self.get_moteur(); self.assertEqual((d["engine"], d["chosen"]), ("xtts", "chatterbox"))
+        self.assertEqual(self.VM.current_engine(), "xtts")
+
+    def test_05_pas_de_changement_pendant_une_generation(self):
+        self.install_cb(); self.VM._SPEAKING[0] = 1
+        try:
+            st, data = self.post_json("/moteur", {"engine": "chatterbox"})
+            self.assertEqual(st, 409); self.assertIn("Stop", json.loads(data)["error"]); self.assertTrue(self.get_moteur()["busy"])
+        finally:
+            self.VM._SPEAKING[0] = 0
+        self.assertFalse(self.VM.ENGINE_FILE.exists())
+
+    def test_06_reglages_valides_memorises_et_refus_des_valeurs_folles(self):
+        body = {"language": "en", "exaggeration": "1,2", "cfg_weight": 0.3, "temperature": 0.9, "preset": "perso", "chat": True}
+        st, data = self.post_json("/moteur/reglages", body); d = json.loads(data)
+        self.assertEqual(st, 200, d); cb = d["chatterbox"]
+        self.assertEqual((cb["language"], cb["exaggeration"], cb["cfg_weight"], cb["temperature"], cb["preset"], cb["chat"]), ("en", 1.2, 0.3, 0.9, "perso", True))
+        raw = json.loads(self.VM.ENGINE_FILE.read_text(encoding="utf-8")); self.assertEqual(raw["chatterbox"]["exaggeration"], 1.2); self.assertEqual(raw["moteur"], "xtts")
+        before = self.VM.ENGINE_FILE.read_text(encoding="utf-8")
+        for bad in ({"exaggeration": 9}, {"exaggeration": 0.1}, {"cfg_weight": -0.1}, {"cfg_weight": 1.5}, {"temperature": 0}, {"temperature": "beaucoup"}, {"language": "xx"}, {"temperature": True}):
+            self.assertEqual(self.post_json("/moteur/reglages", bad)[0], 400, bad)
+        self.assertEqual(self.VM.ENGINE_FILE.read_text(encoding="utf-8"), before, "un refus ne change rien")
+        self.assertEqual(self.post_json("/moteur/reglages", {"cfg_weight": 0})[0], 200, "0 est une valeur valide (pas « absent »)")
+        self.assertEqual(self.get_moteur()["chatterbox"]["cfg_weight"], 0.0)
+        self.VM.ENGINE_FILE.write_text("{ceci n'est pas du json", encoding="utf-8")
+        self.assertEqual(self.get_moteur()["chatterbox"]["exaggeration"], 0.5, "fichier abîmé : valeurs par défaut, jamais d'exception")
+
+    def test_07_lecture_chatterbox_envoie_les_reglages_au_bon_service(self):
+        self.install_cb(); self.assertEqual(self.post_json("/moteur", {"engine": "chatterbox"})[0], 200)
+        v = self.voice(); seen = []
+        def fake_urlopen(req, timeout=None):
+            seen.append((req.full_url, json.loads(req.data.decode("utf-8")))); return _FakeUrlResp()
+        with unittest.mock.patch.object(self.VM, "wait_for_engine_ready", lambda e: {}), unittest.mock.patch("urllib.request.urlopen", fake_urlopen):
+            out = self.VM._speak({"text": "Salut !", "voice_id": v["id"], "speed": 1.25, "language": "fr", "exaggeration": 1.4, "cfg_weight": 0.25, "temperature": 1.0})
+        self.assertEqual(out[0], 200); self.assertEqual(out[3]["X-Jarvis-Engine"], "chatterbox")
+        url, payload = seen[0]
+        self.assertEqual(url, "http://127.0.0.1:8768/api/synthesize")
+        self.assertEqual((payload["language"], payload["exaggeration"], payload["cfg_weight"], payload["temperature"], payload["speed"]), ("fr", 1.4, 0.25, 1.0, 1.25))
+        job = self.VM.tts_jobs()[0]; self.assertEqual((job["engine"], job["exaggeration"], job["language"]), ("chatterbox", 1.4, "fr"))
+        with unittest.mock.patch.object(self.VM, "wait_for_engine_ready", lambda e: {}), unittest.mock.patch("urllib.request.urlopen", fake_urlopen):
+            self.assertEqual(self.VM._speak({"text": "Salut", "voice_id": v["id"], "exaggeration": 9})[0], 400, "valeur hors limites : refusée avant tout calcul")
+
+    def test_08_lecture_du_chat_neutre_sauf_si_la_case_est_cochee(self):
+        self.install_cb(); self.post_json("/moteur", {"engine": "chatterbox"}); v = self.voice(); seen = []
+        def fake_urlopen(req, timeout=None):
+            seen.append(json.loads(req.data.decode("utf-8"))); return _FakeUrlResp()
+        self.post_json("/moteur/reglages", {"language": "en", "exaggeration": 1.4, "cfg_weight": 0.2, "temperature": 1.0, "chat": False})
+        with unittest.mock.patch.object(self.VM, "wait_for_engine_ready", lambda e: {}), unittest.mock.patch("urllib.request.urlopen", fake_urlopen):
+            self.assertEqual(self.post_json("/speak", {"text": "Bonjour", "voice_id": v["id"], "ephemeral": True})[0], 200)
+            self.assertEqual((seen[-1]["language"], seen[-1]["exaggeration"], seen[-1]["cfg_weight"]), ("fr", 0.5, 0.5), "le chat reste neutre et en français")
+            self.post_json("/moteur/reglages", {"chat": True})
+            self.assertEqual(self.post_json("/speak", {"text": "Bonjour", "voice_id": v["id"], "ephemeral": True})[0], 200)
+            self.assertEqual((seen[-1]["language"], seen[-1]["exaggeration"], seen[-1]["cfg_weight"]), ("en", 1.4, 0.2), "case cochée : les réglages mémorisés servent aussi au chat")
+            self.post_json("/speak", {"text": "Bonjour", "voice_id": v["id"], "ephemeral": True, "exaggeration": 0.7})
+            self.assertEqual(seen[-1]["exaggeration"], 0.7, "une valeur envoyée par la page l'emporte")
+        self.assertEqual(self.VM.tts_jobs(), [], "la lecture du chat ne range rien")
+
+    def test_09_xtts_reste_exactement_comme_avant(self):
+        v = self.voice(); seen = []
+        def fake_urlopen(req, timeout=None):
+            seen.append((req.full_url, json.loads(req.data.decode("utf-8")))); return _FakeUrlResp(engine="xtts")
+        with unittest.mock.patch.object(self.VM, "wait_for_tts_ready", lambda *a, **k: {}), unittest.mock.patch("urllib.request.urlopen", fake_urlopen):
+            out = self.VM._speak({"text": "Bonjour", "voice_id": v["id"], "exaggeration": 1.4, "language": "en"})
+        self.assertEqual(out[0], 200); self.assertEqual(out[3]["X-Jarvis-Engine"], "xtts")
+        url, payload = seen[0]
+        self.assertEqual(url, "http://127.0.0.1:8767/api/synthesize"); self.assertEqual(sorted(payload), ["speed", "text", "voice_id"], "aucun réglage d'émotion envoyé à XTTS")
+        self.assertEqual(self.VM.tts_jobs()[0]["engine"], "xtts")
+
+    def test_10_stop_coupe_le_service_du_moteur_qui_travaille(self):
+        calls = []
+        self.VM.stop_service = lambda force=False, engine="xtts": (calls.append((force, engine)) or (200, {"ok": True, "stopped": True, "message": "x"}))
+        self.VM._SPEAKING[0] = 1
+        try:
+            self.VM._SPEAK_ENGINE[0] = "chatterbox"; self.assertTrue(self.VM.cancel_generation()[1]["cancelled"])
+            self.VM._SPEAK_ENGINE[0] = "xtts"; self.assertTrue(self.VM.cancel_generation()[1]["cancelled"])
+        finally:
+            self.VM._SPEAKING[0] = 0
+        self.assertEqual(calls, [(True, "chatterbox"), (True, "xtts")])
+
+    def test_11_statut_vocal_dit_quel_moteur_occupe_la_carte(self):
+        stopped = {"state": "stopped", "ready": False, "error": ""}
+        self.VM.tts_service_status = lambda: dict(stopped); self.VM._cb_service_status = lambda: dict(stopped)
+        st, data = self.req("GET", "/api/mod/studio_vocal/tts-status"); d = json.loads(data)
+        self.assertEqual((d["engine"], d["engine_label"], d["state"]), ("xtts", "XTTS-v2", "stopped")); self.assertIn("première lecture", d["message"])
+        self.VM._cb_service_status = lambda: {"state": "ready", "ready": True}
+        d = json.loads(self.req("GET", "/api/mod/studio_vocal/tts-status")[1])
+        self.assertEqual((d["engine"], d["engine_label"], d["state"]), ("chatterbox", "Chatterbox", "ready"), "XTTS choisi mais Chatterbox tient encore la carte : on le dit")
+        self.install_cb(); self.post_json("/moteur", {"engine": "chatterbox"}); self.VM._cb_service_status = lambda: dict(stopped)
+        d = json.loads(self.req("GET", "/api/mod/studio_vocal/tts-status")[1]); self.assertEqual((d["engine"], d["engine_label"]), ("chatterbox", "Chatterbox"))
+
+    def test_12_le_bouton_off_arrete_les_deux_services(self):
+        calls = []
+        self.VM.stop_service = lambda force=False, engine="xtts": (calls.append(engine) or (200, {"ok": True, "stopped": True, "message": "arrêté " + engine}))
+        self.VM._engine_running = lambda e: True
+        st, data = self.post_json("/tts-stop", {}); d = json.loads(data)
+        self.assertEqual(st, 200); self.assertEqual(calls, ["xtts", "chatterbox"]); self.assertIn("XTTS et Chatterbox", d["message"])
+        calls.clear(); self.VM._engine_running = lambda e: False
+        self.assertEqual(self.post_json("/tts-stop", {})[0], 200); self.assertEqual(calls, ["xtts"], "Chatterbox absent : on ne touche à rien")
+
+    def test_13_demarrage_de_chatterbox_messages_clairs(self):
+        with self.assertRaises(RuntimeError) as cm:
+            self.VM._cb_start()
+        self.assertIn("Installer_Chatterbox.bat", str(cm.exception))
+        self.install_cb(); self.VM._cb_service_status = lambda: {"state": "stopped", "ready": False, "error": ""}
+        launched = []
+        class P:
+            def poll(self): return 1
+        def fake_popen(cmd, **kw):
+            launched.append((cmd, kw)); return P()
+        self.VM.CB_LOG_PATH.write_text("Traceback...\nImportError: boom", encoding="utf-8")
+        with unittest.mock.patch.object(self.VM.subprocess, "Popen", fake_popen):
+            with self.assertRaises(RuntimeError) as cm:
+                self.VM._cb_wait_ready(5)
+        msg = str(cm.exception); self.assertIn("s'est arrêté au démarrage", msg); self.assertIn("ImportError: boom", msg)
+        cmd, kw = launched[0]; self.assertEqual(cmd, [str(self.VM.CB_PYTHON), "-u", str(self.VM.CB_SERVICE_SCRIPT)]); self.assertEqual(kw["env"]["JARVIS_TTS_ROOT"], str(self.VM.TTS_ROOT))
+
+    def test_14_chat_choisir_et_demander_le_moteur(self):
+        say = lambda t: (self.VM.chat(None, "c1", t) or {}).get("reply")
+        self.assertIn("Chatterbox (commercial) n'est pas installé", say("Quel moteur de voix utilises-tu ?"))
+        self.assertIn("pas installé", say("Passe la voix sur Chatterbox")); self.assertEqual(self.VM.current_engine(), "xtts")
+        self.install_cb()
+        self.assertIn("✓ Moteur de voix : Chatterbox", say("Passe la voix sur Chatterbox")); self.assertEqual(self.VM.current_engine(), "chatterbox")
+        self.assertIn("Le moteur de voix actuel est Chatterbox (usage commercial possible)", say("Quel est le moteur de voix actif ?"))
+        self.assertIn("✓ Moteur de voix : XTTS-v2", say("Utilise XTTS")); self.assertEqual(self.VM.current_engine(), "xtts")
+        self.assertIn("✓ Moteur de voix : Chatterbox", say("Utilise le moteur commercial")); self.assertEqual(self.VM.current_engine(), "chatterbox")
+        self.assertIn("✓ Moteur de voix : XTTS-v2", say("Mets le moteur non commercial")); self.assertEqual(self.VM.current_engine(), "xtts")
+        for other in ("Ouvre la calculatrice", "Mets le volume à 30 %", "Mets la voix de Jarvis plus rapide", "Quelle heure est-il ?", "Prononce ASUS comme azouss"):
+            self.assertNotIn("Moteur de voix", say(other) or "", other)
+        for phrase in ("passe la voix sur chatterbox", "quel moteur de voix", "utilise xtts", "moteur commercial"):
+            self.assertTrue(re.search(self.VM.MODULE["chat_first"], phrase, re.I), phrase)
+        self.assertFalse(re.search(self.VM.MODULE["chat_first"], "ouvre la calculatrice", re.I))
+
+    def test_15_le_module_et_le_service_sont_d_accord(self):
+        svc_path = pathlib.Path(os.path.dirname(os.path.abspath(__file__))) / "engines" / "voice_tts" / "jarvis_chatterbox_service.py"
+        if not svc_path.is_file():
+            self.skipTest("service Chatterbox absent de cette variante (il vit dans le dossier des données)")
+        spec = importlib.util.spec_from_file_location("jcb_accord", svc_path); svc = importlib.util.module_from_spec(spec); spec.loader.exec_module(svc)
+        self.assertEqual(svc.LANGUAGES, self.VM.CB_LANGUAGES)
+        for key, (lo, hi, default, _label) in self.VM.CB_RANGES.items():
+            self.assertEqual((lo, hi, default), {"exaggeration": (svc.EXAG_MIN, svc.EXAG_MAX, svc.EXAG_DEFAULT), "cfg_weight": (svc.CFG_MIN, svc.CFG_MAX, svc.CFG_DEFAULT),
+                                                  "temperature": (svc.TEMP_MIN, svc.TEMP_MAX, svc.TEMP_DEFAULT)}[key], key)
+        self.assertEqual(svc.PORT, 8768); self.assertEqual(self.VM._engine_port("chatterbox"), svc.PORT); self.assertIn(self.VM._CB_MARK, svc_path.name)
+
+    def test_16_emotion_langue_et_lecture_du_chat_par_le_chat(self):
+        """Règle 10 : tout réglage d'émotion de Chatterbox se commande par le chat, est relu dans le fichier et s'annule."""
+        undos = []
+        class Ctx:
+            def note_undo(self, cid, label, fn, kind): undos.append((label, fn))
+            def journal(self, *a): pass
+        ctx = Ctx()
+        say = lambda t: (self.VM.chat(ctx, "c1", t) or {}).get("reply") or ""
+        st = self.VM.engine_settings
+        self.assertIn("Dessin animé", say("Mets la voix en dessin animé")); self.assertEqual((st()["preset"], st()["exaggeration"], st()["cfg_weight"]), ("dessin_anime", 1.2, 0.25))
+        self.assertIn("1,2 → 1,4", say("Plus d'émotion")); self.assertEqual((st()["exaggeration"], st()["preset"]), (1.4, "perso"))
+        self.assertIn("1,4 → 1,2", say("Moins d'émotion")); self.assertEqual(st()["exaggeration"], 1.2)
+        self.assertIn("expressivité réglée à 0,8", say("Mets l'expressivité à 0,8")); self.assertEqual(st()["exaggeration"], 0.8)
+        self.assertIn("la valeur doit être comprise entre 0,25 et 2", say("Mets l'expressivité à 9")); self.assertEqual(st()["exaggeration"], 0.8)
+        self.assertIn("rythme réglé à 0,3", say("Règle le rythme à 0,3 pour la voix")); self.assertEqual(st()["cfg_weight"], 0.3)
+        self.assertIn("variabilité réglée à 1,1", say("Mets la variabilité de la voix à 1,1")); self.assertEqual(st()["temperature"], 1.1)
+        self.assertIn("langue de la voix Chatterbox : anglais", say("Mets la langue de la voix en anglais")); self.assertEqual(st()["language"], "en")
+        self.assertIn("Quelle langue", say("Change la langue de la voix"))
+        self.assertIn("voix neutre", say("N'applique plus l'émotion à la lecture du chat")); self.assertFalse(st()["chat"])
+        self.assertIn("avec les réglages d'émotion", say("Applique aussi l'émotion à la lecture du chat")); self.assertTrue(st()["chat"])
+        self.assertIn("voix neutre", say("Arrête d'appliquer l'émotion à la lecture du chat")); self.assertFalse(st()["chat"])
+        self.assertIn("1,7", say("Passe l'émotion sur très théâtral")); self.assertEqual(st()["preset"], "theatral")
+        self.assertIn("expressivité réglée à 1,5", say("Mets l'expressivité à 1,5")); self.assertEqual((st()["exaggeration"], st()["preset"]), (1.5, "perso"))
+        info = say("Quels sont les réglages d'émotion ?")
+        self.assertIn("Réglage d'émotion de Chatterbox", info); self.assertIn("Moteur de voix actuel : XTTS-v2", info)
+        self.assertIn("pas installé", say("Mets la voix plus expressive")); self.assertEqual(self.get_moteur()["chatterbox"]["preset"], "perso")
+        self.install_cb(); self.VM.set_engine("chatterbox")
+        self.assertNotIn("pas installé", say("Plus d'émotion")); self.assertNotIn("XTTS", say("Moins d'émotion"))
+        self.assertIn("réglage de départ", say("Remets l'émotion par défaut")); self.assertEqual((st()["exaggeration"], st()["cfg_weight"], st()["temperature"], st()["preset"]), (0.5, 0.5, 0.8, "naturel"))
+        label, undo = undos[-1]; self.assertIn("réglage de départ", label); undo()
+        self.assertNotEqual((st()["exaggeration"], st()["cfg_weight"], st()["temperature"]), (0.5, 0.5, 0.8))
+        saved = json.loads(self.VM.ENGINE_FILE.read_text(encoding="utf-8")); self.assertEqual(saved["chatterbox"]["language"], "en")
+        # ce qui ne parle pas de la voix ne bouge rien (« température » de la météo, « voix naturelle » Microsoft, musique calme…)
+        before = self.VM.ENGINE_FILE.read_text(encoding="utf-8")
+        for other in ("Mets la température à 20", "Quelle est la température à Paris ?", "Mets la voix naturelle", "Mets la musique calme", "Mets la langue en français",
+                      "Résume ce texte sur l'émotion", "Ouvre la calculatrice", "Mets le volume à 30 %", "Mets le rythme à 120 pour la musique"):
+            self.assertEqual(say(other), "", other)
+        self.assertEqual(self.VM.ENGINE_FILE.read_text(encoding="utf-8"), before)
+        for phrase in ("mets la voix en dessin anime", "plus d'emotion", "expressivite a 1,2", "langue de la voix en anglais", "quels sont les reglages de la voix", "voix plus calme", "passe l'emotion sur theatral"):
+            self.assertTrue(re.search(self.VM.MODULE["chat_first"], phrase, re.I), phrase)
+        for phrase in ("mets le volume a 30", "quelle est la temperature a paris", "ouvre la calculatrice"):
+            self.assertFalse(re.search(self.VM.MODULE["chat_first"], phrase, re.I), phrase)
+
+for _n in [n for n in vars(V829) if n.startswith("test_")]:
+    setattr(V08790Moteurs, _n, None)
+
+
+class V08790ServiceChatterbox(unittest.TestCase):
+    """Le service Chatterbox avec un FAUX modèle (aucun poids, aucune carte) : réglages, découpe du texte, référence, synthèse, repli processeur, HTTP."""
+
+    SVC = pathlib.Path(os.path.dirname(os.path.abspath(__file__))) / "engines" / "voice_tts" / "jarvis_chatterbox_service.py"
+    seq = [0]
+
+    def setUp(self):
+        if not self.SVC.is_file():
+            self.skipTest("service Chatterbox absent de cette variante")
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy absent")
+        self.np = np
+        import tempfile
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_cb_")); self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.seq[0] += 1
+        spec = importlib.util.spec_from_file_location("jcb_%d" % self.seq[0], self.SVC); self.svc = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.svc)
+        svc = self.svc
+        svc.PROFILE_ROOT = self.tmp / "profils_voix"; svc.REF_DIR = self.tmp / "refs"; svc.IDLE_SECONDS = 0
+        svc._load_audio = lambda path, sr: np.sin(np.linspace(0, 440, sr * 3)).astype("float32") * 0.3
+        folder = svc.PROFILE_ROOT / "voix-test"; folder.mkdir(parents=True)
+        (folder / "profile.json").write_text(json.dumps({"name": "Voix test"}), encoding="utf-8")
+        for i in range(3):
+            (folder / ("extrait_%d.wav" % i)).write_bytes(b"RIFF" + bytes([i]) * (400 + i))
+        self.refs = svc.profile_audio_files(folder)
+        outer = self
+        class FakeModel:
+            sr = 24000
+            def __init__(self): self.prepared, self.generated, self.fail_once = [], [], False
+            @classmethod
+            def from_pretrained(cls, device="cpu", t3_model=None):
+                if outer.load_error: raise outer.load_error
+                inst = cls(); inst.device = device; inst.t3_model = t3_model; outer.models.append(inst); return inst
+            def prepare_conditionals(self, path, exaggeration=0.5): self.prepared.append((path, exaggeration))
+            def generate(self, text, language_id="en", exaggeration=0.5, cfg_weight=0.5, temperature=0.8):
+                if outer.crash_cuda and self.device == "cuda":
+                    outer.crash_cuda = False; raise RuntimeError("CUDA out of memory")
+                self.generated.append((text, language_id, exaggeration, cfg_weight, temperature)); return np.full(2400, 0.1, dtype="float32")
+        self.models, self.load_error, self.crash_cuda = [], None, False
+        pkg = types.ModuleType("chatterbox"); mtl = types.ModuleType("chatterbox.mtl_tts"); mtl.ChatterboxMultilingualTTS = FakeModel; pkg.mtl_tts = mtl
+        patcher = unittest.mock.patch.dict(sys.modules, {"chatterbox": pkg, "chatterbox.mtl_tts": mtl}); patcher.start(); self.addCleanup(patcher.stop)
+        self.FakeModel = FakeModel
+
+    def wav_frames(self, data):
+        import wave, io
+        with wave.open(io.BytesIO(data), "rb") as w:
+            return w.getnframes(), w.getframerate(), w.getnchannels()
+
+    def test_01_reglages_recus(self):
+        s = self.svc
+        self.assertEqual(s.parse_params({}), ("fr", 0.5, 0.5, 0.8)); self.assertEqual(s.parse_params({"language": " EN ", "exaggeration": "1,5", "cfg_weight": 0}), ("en", 1.5, 0.0, 0.8))
+        for bad in ({"language": "xx"}, {"exaggeration": 3}, {"exaggeration": 0.1}, {"cfg_weight": 2}, {"temperature": 9}, {"temperature": True}, {"exaggeration": "x"}):
+            with self.assertRaises(ValueError, msg=str(bad)): s.parse_params(bad)
+        self.assertEqual(s.parse_speed(None), 1.0); self.assertEqual(s.parse_speed("1,5"), 1.5)
+        for bad in (0.4, 2.1, "vite"):
+            with self.assertRaises(ValueError): s.parse_speed(bad)
+
+    def test_02_decoupe_du_texte(self):
+        s = self.svc
+        words = " ".join("mot%d" % i for i in range(180)); chunks = s.split_text(words)
+        self.assertTrue(all(len(c) <= 250 for c, _ in chunks) and len(chunks) >= 3); self.assertEqual(" ".join(c for c, _ in chunks), words, "rien n'est perdu")
+        self.assertEqual(chunks[-1][1], 0.0)
+        two = s.split_text("Premier paragraphe.\nSecond paragraphe."); self.assertEqual([c for c, _ in two], ["Premier paragraphe.", "Second paragraphe."]); self.assertEqual([g for _, g in two], [s.GAP_PARAGRAPH, 0.0])
+        one = s.split_text("Une phrase. Une autre ! Et une troisième ?"); self.assertEqual(len(one), 1, "des phrases courtes voyagent ensemble")
+        commas = ", ".join("segment numéro %d de la phrase très longue" % i for i in range(12)) + "."
+        parts = s.split_text(commas); self.assertTrue(all(len(c) <= 250 for c, _ in parts) and len(parts) > 1); self.assertTrue(parts[0][0].endswith("longue,") or parts[0][0].endswith("longue"), "coupée après une virgule")
+        self.assertEqual(s.split_text("   \n  "), []); self.assertTrue(all(len(c) <= 250 for c, _ in s.split_text("x" * 700)))
+
+    def test_03_chargement_puis_synthese_avec_les_reglages(self):
+        s = self.svc
+        self.assertTrue(s.load_model()); self.assertEqual(s.get_state()[0], "ready"); self.assertEqual(s.model_version, "V3"); self.assertEqual(s.device_used, "cpu")
+        audio, seconds, fell = s.synthesize_audio("Bonjour.\nDeuxième.", self.refs, "voix-test", 1.0, "fr", 1.2, 0.3, 0.9)
+        self.assertFalse(fell); frames, sr, ch = self.wav_frames(audio)
+        self.assertEqual((sr, ch, frames), (24000, 1, 2400 * 2 + int(s.GAP_PARAGRAPH * 24000)))
+        m = self.models[0]; self.assertEqual(m.t3_model, "v3")
+        self.assertEqual(m.generated, [("Bonjour.", "fr", 1.2, 0.3, 0.9), ("Deuxième.", "fr", 1.2, 0.3, 0.9)])
+        self.assertEqual(len(m.prepared), 1); ref_path, exag = m.prepared[0]; self.assertEqual(exag, 1.2)
+        ref_frames, ref_sr, _ = self.wav_frames(pathlib.Path(ref_path).read_bytes()); self.assertTrue(0 < ref_frames / ref_sr <= s.REF_MAX_SECONDS)
+        s.synthesize_audio("Encore.", self.refs, "voix-test", 1.0, "fr", 1.2, 0.3, 0.9); self.assertEqual(len(m.prepared), 1, "la référence déjà préparée n'est pas recalculée")
+        s.synthesize_audio("Encore.", self.refs[:2], "voix-test", 1.0, "fr", 1.2, 0.3, 0.9); self.assertEqual(len(m.prepared), 2, "une référence différente est préparée de nouveau")
+
+    def test_04_vitesse_appliquee_apres_la_synthese(self):
+        s = self.svc; s.load_model(); s._time_stretch = lambda samples, rate: samples[:int(len(samples) / rate)]
+        audio, _, _ = s.synthesize_audio("Bonjour.", self.refs, "voix-test", 2.0, "fr", 0.5, 0.5, 0.8)
+        self.assertEqual(self.wav_frames(audio)[0], 1200, "deux fois plus rapide = deux fois plus court")
+        audio, _, _ = s.synthesize_audio("Bonjour.", self.refs, "voix-test", 1.0, "fr", 0.5, 0.5, 0.8); self.assertEqual(self.wav_frames(audio)[0], 2400, "vitesse 1 : aucun étirement")
+
+    def test_05_erreur_de_la_carte_repli_processeur(self):
+        s = self.svc; s.load_model(); s.device_used = "cuda"; self.models[0].device = "cuda"; self.crash_cuda = True
+        audio, _, fell = s.synthesize_audio("Bonjour.", self.refs, "voix-test", 1.0, "fr", 0.5, 0.5, 0.8)
+        self.assertTrue(fell); self.assertEqual(s.device_used, "cpu"); self.assertIn("repli processeur", s.device_note); self.assertEqual(self.wav_frames(audio)[0], 2400)
+        self.assertEqual(len(self.models), 2, "le modèle a été rechargé sur le processeur")
+        s.device_used = "cuda"; self.models[-1].device = "cpu"
+        with unittest.mock.patch.object(self.FakeModel, "generate", side_effect=ValueError("autre erreur")):
+            with self.assertRaises(ValueError): s.synthesize_audio("Bonjour.", self.refs, "voix-test", 1.0, "fr", 0.5, 0.5, 0.8)
+
+    def test_06_echec_du_chargement_dit_pourquoi(self):
+        self.load_error = OSError("pas de réseau pour les poids")
+        self.assertFalse(self.svc.load_model()); state, error = self.svc.get_state(); self.assertEqual(state, "error"); self.assertIn("OSError", error); self.assertIn("pas de réseau", error)
+
+    def test_07_http_complet(self):
+        import http.server, http.client
+        s = self.svc; server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), s.Handler); server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start(); self.addCleanup(lambda: (server.shutdown(), server.server_close()))
+        port = server.server_address[1]
+        def call(method, path, obj=None):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                c.request(method, path, body=json.dumps(obj).encode() if obj is not None else None, headers={"Content-Type": "application/json"})
+                r = c.getresponse(); return r.status, dict(r.getheaders()), r.read()
+            finally: c.close()
+        st, _, data = call("POST", "/api/synthesize", {"text": "Bonjour", "voice_id": "voix-test"}); self.assertEqual(st, 503, "pas prêt : message clair, pas de plantage")
+        s.load_model()
+        st, hdr, data = call("GET", "/api/status"); d = json.loads(data); self.assertEqual((st, d["engine"], d["state"], d["ready"]), (200, "chatterbox", "ready", True)); self.assertEqual(d["voice_profiles"][0]["id"], "voix-test")
+        st, hdr, data = call("POST", "/api/synthesize", {"text": "Bonjour tout le monde.", "voice_id": "voix-test", "language": "fr", "exaggeration": 1.1})
+        self.assertEqual(st, 200); self.assertEqual(hdr["X-Jarvis-Engine"], "chatterbox"); self.assertEqual(hdr["X-Jarvis-Device"], "cpu"); self.assertEqual(hdr["Content-Type"], "audio/wav"); self.assertEqual(self.wav_frames(data)[0], 2400)
+        for body, needle in (({"text": "x", "voice_id": "voix-test", "language": "xx"}, "Langue"), ({"text": "x", "voice_id": "voix-test", "exaggeration": 9}, "expressivité"),
+                             ({"text": "x", "voice_id": "../etc"}, "Profil de voix introuvable"), ({"text": "", "voice_id": "voix-test"}, "vide")):
+            st, _, data = call("POST", "/api/synthesize", body); self.assertEqual(st, 400, body); self.assertIn(needle.lower(), json.loads(data)["error"].lower())
+        self.assertEqual(call("POST", "/api/synthesize", {"text": "x" * 12001, "voice_id": "voix-test"})[0], 413); self.assertEqual(call("GET", "/autre")[0], 404)
+
+
+class V08790PageMoteur(unittest.TestCase):
+    """Studio vocal 1.8.0 dans un VRAI Chromium : ligne de choix en haut, encart d'émotion, réglages retenus, lecture avec les réglages."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise unittest.SkipTest("Playwright absent")
+        import tempfile, http.server
+        cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_cbpage_"))
+        mods = cls.tmp / "modules"; mods.mkdir()
+        copy_isolated(os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules", "studio_vocal.py"), mods / "studio_vocal.py")
+        cls.saved = (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS)
+        J.MODULES_DIR = mods; J.DB_PATH = cls.tmp / "t.sqlite3"; J.init_db(); J.Handler.log_message = lambda self, *a, **k: None
+        J.modules_load_all()
+        VM = cls.VM = J._MODULES["studio_vocal"]["mod"]
+        VM.TTS_ROOT = cls.tmp; VM.VOICE_PROFILES_ROOT = cls.tmp / "profils_voix"; VM.TTS_TEMP = cls.tmp / "temp"; VM.TTS_SAVED = cls.tmp / "sauvegardes"; VM.TTS_SORTIES = cls.tmp / "sorties"
+        VM.ENGINE_FILE = cls.tmp / "moteur_vocal.json"; VM.CB_PYTHON = cls.tmp / "venv_chatterbox" / "Scripts" / "python.exe"
+        VM.CB_SERVICE_SCRIPT = cls.tmp / "jarvis_chatterbox_service.py"; VM.CB_INSTALL_OK = cls.tmp / "venv_chatterbox" / "installe.ok"
+        VM.TTS_PYTHON = cls.tmp / "venv" / "Scripts" / "python.exe"; VM.TTS_PYTHON_GPU = cls.tmp / "venv_gpu" / "Scripts" / "python.exe"
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        port = cls.server.server_address[1]
+        J.ALLOWED_HOSTS = {"127.0.0.1:%d" % port}; J.ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % port}
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d/" % port
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        except Exception as exc:
+            cls.pw.stop(); raise unittest.SkipTest("Chromium ne démarre pas : " + str(exc))
+
+    @classmethod
+    def tearDownClass(cls):
+        for step in (lambda: cls.browser.close(), lambda: cls.pw.stop(), lambda: cls.server.shutdown(), lambda: cls.server.server_close()):
+            try: step()
+            except Exception: pass
+        (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS) = cls.saved
+        J._MODULES.clear(); shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        VM = self.VM
+        for p in (VM.ENGINE_FILE, VM.CB_PYTHON, VM.CB_SERVICE_SCRIPT):
+            try: p.unlink()
+            except OSError: pass
+        shutil.rmtree(VM.VOICE_PROFILES_ROOT, ignore_errors=True); shutil.rmtree(VM.TTS_TEMP, ignore_errors=True)
+        folder = VM.VOICE_PROFILES_ROOT / "voix-test"; folder.mkdir(parents=True)
+        (folder / "profile.json").write_text(json.dumps({"name": "Voix test", "created_at": "2026-12-01"}), encoding="utf-8")
+        (folder / "extrait_01.wav").write_bytes(_fake_wav())
+        VM.TTS_PYTHON.parent.mkdir(parents=True, exist_ok=True); VM.TTS_PYTHON.write_bytes(b"x")          # XTTS « installé » (sans cela la page écrit « à installer »)
+        self.sent = []
+        outer = self
+        real_urlopen = __import__("urllib.request").request.urlopen
+        def fake_urlopen(req, *a, **k):
+            url = getattr(req, "full_url", str(req))
+            if url.startswith(("http://127.0.0.1:8768/api/synthesize", "http://127.0.0.1:8767/api/synthesize")):
+                outer.sent.append((url, json.loads(req.data.decode("utf-8")))); return _FakeUrlResp(_fake_wav(0.3), "chatterbox" if ":8768" in url else "xtts")
+            return real_urlopen(req, *a, **k)
+        for patcher in (unittest.mock.patch("urllib.request.urlopen", fake_urlopen), unittest.mock.patch.object(VM, "wait_for_engine_ready", lambda e: {})):
+            patcher.start(); self.addCleanup(patcher.stop)
+        self.errors = []
+        self.page = self.browser.new_page(viewport={"width": 1280, "height": 1000}); self.addCleanup(self.page.close)
+        self.page.on("pageerror", lambda e: self.errors.append("pageerror: " + str(e)))
+        self.page.on("console", lambda m: self.errors.append("console: " + m.text) if m.type == "error" and "favicon" not in m.text else None)
+        self.open_studio()
+
+    def open_studio(self):
+        self.page.goto(self.base); self.page.wait_for_selector("#messageInput")
+        self.page.click('[data-mod="studio_vocal"]')
+        self.page.wait_for_selector("#engineBar .engine-pick[aria-checked='true']", timeout=8000)
+
+    def install_cb(self):
+        self.VM.CB_PYTHON.parent.mkdir(parents=True, exist_ok=True); self.VM.CB_PYTHON.write_bytes(b"x"); self.VM.CB_SERVICE_SCRIPT.write_text("#", encoding="utf-8")
+
+    def saved_settings(self, wait_for=None):
+        deadline = time.time() + 4
+        while time.time() < deadline:
+            try:
+                raw = json.loads(self.VM.ENGINE_FILE.read_text(encoding="utf-8"))
+                if wait_for is None or wait_for(raw): return raw
+            except (OSError, ValueError): pass
+            time.sleep(0.1)
+        self.fail("réglage jamais écrit sur le disque")
+
+    def pick(self, engine):
+        self.page.click("#engineBar .engine-pick[data-engine='%s']" % engine)
+
+    def test_01_ligne_du_haut_xtts_par_defaut(self):
+        p = self.page
+        self.assertTrue(p.evaluate("()=>{const a=document.getElementById('engineBar'),b=document.getElementById('createVoiceForm');return !!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)}"), "la ligne est tout en haut, avant le reste")
+        self.assertEqual(p.inner_text("#engineBar .engine-pick[data-engine='xtts']"), "XTTS-v2 · non commercial")
+        self.assertEqual(p.inner_text("#engineBar .engine-pick[data-engine='chatterbox']"), "Chatterbox · usage commercial (à installer)")
+        self.assertEqual(p.get_attribute("#engineBar .engine-pick[data-engine='xtts']", "aria-checked"), "true")
+        self.assertFalse(p.is_visible("#cbPanel")); self.assertIn("non commercial", p.inner_text("#engineNote").lower())
+        self.assertEqual(p.inner_text("label[for='activeVoice']"), "Voix à utiliser"); self.assertEqual(self.errors, [])
+
+    def test_02_chatterbox_non_installe_message_et_rien_ne_change(self):
+        self.pick("chatterbox"); self.page.wait_for_function("()=>/Installer_Chatterbox/.test(document.getElementById('engineStatus').textContent)", timeout=6000)
+        self.assertEqual(self.page.get_attribute("#engineBar .engine-pick[data-engine='xtts']", "aria-checked"), "true"); self.assertFalse(self.page.is_visible("#cbPanel")); self.assertFalse(self.VM.ENGINE_FILE.exists())
+
+    def test_03_choisir_chatterbox_affiche_l_encart_et_retient_le_choix(self):
+        self.install_cb(); self.open_studio()
+        self.assertEqual(self.page.inner_text("#engineBar .engine-pick[data-engine='chatterbox']"), "Chatterbox · usage commercial")
+        self.pick("chatterbox"); self.page.wait_for_selector("#cbPanel", state="visible", timeout=6000)
+        self.assertEqual(self.page.get_attribute("#engineBar .engine-pick[data-engine='chatterbox']", "aria-checked"), "true")
+        self.assertIn("MIT", self.page.inner_text("#engineNote")); self.assertIn("🎭", self.page.inner_text("#cbPanel"))
+        self.assertEqual(self.page.eval_on_selector_all("#cbLang option", "o=>o.length"), 23); self.assertEqual(self.page.input_value("#cbLang"), "fr")
+        self.assertEqual(self.page.eval_on_selector_all("#cbPreset option", "o=>o.map(x=>x.value)"), ["naturel", "calme", "expressif", "dessin_anime", "theatral", "perso"])
+        self.assertEqual(json.loads(self.VM.ENGINE_FILE.read_text(encoding="utf-8"))["moteur"], "chatterbox")
+        self.pick("xtts"); self.page.wait_for_selector("#cbPanel", state="hidden", timeout=6000); self.assertEqual(json.loads(self.VM.ENGINE_FILE.read_text(encoding="utf-8"))["moteur"], "xtts")
+        self.assertEqual(self.errors, [])
+
+    def test_04_style_dessin_anime_puis_curseur_libre(self):
+        self.install_cb(); self.open_studio(); self.pick("chatterbox"); self.page.wait_for_selector("#cbPanel", state="visible")
+        self.page.select_option("#cbPreset", "dessin_anime")
+        self.assertEqual((self.page.input_value("#cbExag"), self.page.inner_text("#cbExagNum"), self.page.inner_text("#cbCfgNum")), ("1.2", "1,20", "0,25"))
+        self.assertIn("à régler à l'oreille", self.page.inner_text("#cbHint"))
+        raw = self.saved_settings(lambda r: r["chatterbox"]["preset"] == "dessin_anime"); self.assertEqual((raw["chatterbox"]["exaggeration"], raw["chatterbox"]["cfg_weight"]), (1.2, 0.25))
+        self.page.eval_on_selector("#cbExag", "e=>{e.value=0.9;e.dispatchEvent(new Event('input',{bubbles:true}))}")
+        self.assertEqual(self.page.input_value("#cbPreset"), "perso"); self.assertIn("personnalisé", self.page.inner_text("#cbHint").lower())
+        raw = self.saved_settings(lambda r: r["chatterbox"]["preset"] == "perso"); self.assertEqual(raw["chatterbox"]["exaggeration"], 0.9)
+        self.page.click("#cbReset"); self.assertEqual((self.page.input_value("#cbPreset"), self.page.input_value("#cbExag")), ("naturel", "0.5"))
+        self.saved_settings(lambda r: r["chatterbox"]["preset"] == "naturel"); self.assertEqual(self.errors, [])
+
+    def test_05_la_lecture_envoie_ce_qui_est_affiche(self):
+        self.install_cb(); self.open_studio(); self.pick("chatterbox"); self.page.wait_for_selector("#cbPanel", state="visible")
+        self.page.select_option("#cbPreset", "expressif"); self.page.select_option("#cbLang", "en")
+        self.page.fill("#ttsText", "Hello there, my friend!"); self.page.click("#ttsCustomButton")
+        self.page.wait_for_function("()=>/Audio (généré|prêt)/.test(document.getElementById('ttsCustomStatus').textContent)", timeout=15000)
+        self.assertEqual(len(self.sent), 1); url, payload = self.sent[0]
+        self.assertTrue(url.endswith(":8768/api/synthesize"))
+        self.assertEqual((payload["language"], payload["exaggeration"], payload["cfg_weight"], payload["temperature"]), ("en", 0.7, 0.3, 0.8)); self.assertEqual(payload["text"], "Hello there, my friend!")
+        self.assertIn("Chatterbox · ", self.page.inner_text("#ttsCustomStatus"))
+        self.page.wait_for_function("()=>/Chatterbox/.test(document.getElementById('ttsStatusText').textContent)", timeout=6000)
+        self.page.wait_for_function("()=>/Chatterbox \\(expressivité 0,7\\)/.test(document.getElementById('ttsJobs').textContent)", timeout=6000)
+        self.page.eval_on_selector("#cbExag", "e=>{e.value=1.5;e.dispatchEvent(new Event('input',{bubbles:true}))}")
+        self.page.wait_for_function("()=>/⚠/.test(document.getElementById('ttsCustomStatus').textContent)", timeout=4000)
+        self.assertIn("réglages d’émotion", self.page.inner_text("#ttsCustomStatus")); self.assertEqual(self.errors, [])
+
+    def test_06_xtts_n_envoie_aucun_reglage_d_emotion(self):
+        self.page.fill("#ttsText", "Bonjour tout le monde"); self.page.click("#ttsCustomButton")
+        self.page.wait_for_function("()=>/Audio (généré|prêt)/.test(document.getElementById('ttsCustomStatus').textContent)", timeout=15000)
+        url, payload = self.sent[0]; self.assertTrue(url.endswith(":8767/api/synthesize")); self.assertEqual(sorted(payload), ["speed", "text", "voice_id"])
+        self.assertNotIn("Chatterbox", self.page.inner_text("#ttsCustomStatus"))
+        self.page.wait_for_function("()=>/XTTS-v2/.test(document.getElementById('ttsStatusText').textContent)", timeout=6000); self.assertEqual(self.errors, [])
+
+    def test_07_reglages_retrouves_apres_rechargement(self):
+        self.install_cb(); self.open_studio(); self.pick("chatterbox"); self.page.wait_for_selector("#cbPanel", state="visible")
+        self.page.select_option("#cbPreset", "calme"); self.page.check("#cbChat"); self.saved_settings(lambda r: r["chatterbox"]["preset"] == "calme" and r["chatterbox"]["chat"] is True)
+        self.open_studio()
+        self.assertEqual(self.page.get_attribute("#engineBar .engine-pick[data-engine='chatterbox']", "aria-checked"), "true"); self.assertTrue(self.page.is_visible("#cbPanel"))
+        self.assertEqual((self.page.input_value("#cbPreset"), self.page.input_value("#cbExag"), self.page.input_value("#cbTemp")), ("calme", "0.3", "0.6")); self.assertTrue(self.page.is_checked("#cbChat"))
+        self.assertEqual(self.errors, [])
+
+
+class V08790CoeurVoix(unittest.TestCase):
+    """Cœur 8.79.0 : textes de la voix clonée neutres (XTTS ou Chatterbox) et panneau de la carte qui nomme le bon moteur."""
+
+    def test_01_textes_neutres_dans_la_page(self):
+        html = J.HTML if hasattr(J, "HTML") else ""
+        if not html:
+            html = open(J.__file__, encoding="utf-8").read()
+        self.assertIn("Voix clonée : sur demande", html); self.assertNotIn("Studio XTTS : sur demande", html)
+        for old in ("Lecture avec la voix clonée XTTS.", "Voix clonées (XTTS, chargées à la lecture)", "au premier lancement, XTTS doit d’abord se charger", "(XTTS se charge à la première lecture)"):
+            self.assertNotIn(old, html, old)
+        self.assertIn("XTTS-v2 non commercial ou Chatterbox usage commercial", open(J.__file__, encoding="utf-8").read())
+
+    def test_02_le_panneau_de_la_carte_nomme_le_moteur(self):
+        saved = J._GPU_HOOK[0]
+        try:
+            J._GPU_HOOK[0] = lambda: {"smi": None, "ps": [], "whisper": False, "voix": {"state": "ready", "engine": "chatterbox", "engine_label": "Chatterbox"}}
+            h = {x["id"]: x for x in J._gpu_snapshot()["holders"]}; self.assertEqual(h["voix"]["label"], "Voix clonée (Chatterbox)"); self.assertTrue(h["voix"]["loaded"])
+            J._GPU_HOOK[0] = lambda: {"smi": None, "ps": [], "whisper": False, "voix": {"state": "stopped"}}
+            h = {x["id"]: x for x in J._gpu_snapshot()["holders"]}; self.assertEqual(h["voix"]["label"], "Voix clonée (XTTS)"); self.assertFalse(h["voix"]["loaded"])
+        finally:
+            J._GPU_HOOK[0] = saved
+
+    def test_03_version(self):
+        self.assertEqual(J.VERSION, "8.79.0")

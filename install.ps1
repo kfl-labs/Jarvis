@@ -7,6 +7,7 @@
       powershell -ExecutionPolicy Bypass -File .\install.ps1                 # base : Python, dependances, Ollama + modele
       powershell -ExecutionPolicy Bypass -File .\install.ps1 -Navigateur     # + navigateur pilote (Chromium)
       powershell -ExecutionPolicy Bypass -File .\install.ps1 -Tout           # tout, sauf les moteurs carte graphique en option
+      powershell -ExecutionPolicy Bypass -File .\install.ps1 -Chatterbox     # + second moteur du studio vocal, usage commercial possible (MIT)
       powershell -ExecutionPolicy Bypass -File .\install.ps1 -Verifier       # ne change rien : dit ce qui est pret, ce qui manque
 
   Les etapes deja faites sont reprises sans rien casser (relancer le script est sans danger).
@@ -18,6 +19,7 @@
 .PARAMETER Cuda           Installe les bibliotheques CUDA 12 / cuDNN 9 via pip (dictee sur carte NVIDIA, sans installer le kit CUDA).
 .PARAMETER Navigateur     Navigateur pilote par Jarvis (Playwright + Chromium, environ 300 Mo).
 .PARAMETER Voix           Studio vocal XTTS-v2, moteur processeur.     -VoixGpu : moteur carte NVIDIA (PyTorch CUDA).
+.PARAMETER Chatterbox     Studio vocal, second moteur Chatterbox multilingue (licence MIT : usage commercial possible, reglage d'emotion). Environnement a part (VoiceTTS\venv_chatterbox), environ 12 Go. Pas compris dans -Tout.
 .PARAMETER Audio          Studio audio (separation voix/instruments), moteur processeur.  -AudioGpu : DirectML (carte graphique).
 .PARAMETER Photo          Studio photo (SDXL, carte NVIDIA, environ 8 Go de modele).
 .PARAMETER Retouche       Moteur de retouche de zone (SDXL inpainting, environ 5 Go) ; demande -Photo deja installe.
@@ -40,6 +42,7 @@ param(
     [switch]$Navigateur,
     [switch]$Voix,
     [switch]$VoixGpu,
+    [switch]$Chatterbox,
     [switch]$Audio,
     [switch]$AudioGpu,
     [switch]$Photo,
@@ -181,7 +184,7 @@ if ($Verifier) {
     } else { Warn "Environnement absent : lance install.ps1" }
     $data = Resolve-DataRoot
     Info "Dossier de donnees : $data"
-    foreach ($m in @(@("Navigateur", "Navigateur\installe.ok"), @("Voix (processeur)", "VoiceTTS\venv\Scripts\python.exe"), @("Voix (carte)", "VoiceTTS\venv_gpu\Scripts\python.exe"),
+    foreach ($m in @(@("Navigateur", "Navigateur\installe.ok"), @("Voix (processeur)", "VoiceTTS\venv\Scripts\python.exe"), @("Voix (carte)", "VoiceTTS\venv_gpu\Scripts\python.exe"), @("Voix Chatterbox (usage commercial)", "VoiceTTS\venv_chatterbox\installe.ok"),
                      @("Audio (processeur)", "AudioSeparation\venv\Scripts\audio-separator.exe"), @("Audio (DirectML)", "AudioSeparation\venv_gpu\Scripts\audio-separator.exe"),
                      @("Photo", "ImageStudio\modeles\sdxl-base-1.0\model_index.json"), @("Retouche", "ImageStudio\modeles\sdxl-inpainting-0.1\unet\config.json"))) {
         if (Test-Path (Join-Path $data $m[1])) { Ok "$($m[0]) : installe" } else { Info "$($m[0]) : non installe (optionnel)" }
@@ -430,6 +433,51 @@ if ($Voix) {
     }
 }
 
+if ($Chatterbox) {
+    try {
+        Say "4/6  Studio vocal : moteur Chatterbox (usage commercial possible)"
+        Verifier-Espace "le moteur Chatterbox" 12
+        Info "Licence du moteur : MIT (usage commercial autorise). Chaque audio porte un filigrane inaudible PerTh (Resemble AI) : il n'est pas retire."
+        Info "Rappel : la licence d'une VOIX clonee est une autre question (il faut le droit d'utiliser la voix de depart)."
+        $root = Join-Path $data "VoiceTTS"
+        $cb = New-EngineVenv (Join-Path $root "venv_chatterbox")
+        Remove-Item (Join-Path $root "venv_chatterbox\installe.ok") -ErrorAction SilentlyContinue
+        # PyTorch d'abord, choisi selon la carte : Chatterbox est livre pour torch 2.6.0 (carte NVIDIA jusqu'a la serie 40, ou processeur).
+        # Serie RTX 50 (capacite de calcul 12) : torch 2.6.0 ne la gere pas, on prend la version recente (non verifiee par l'auteur : le chargement du modele ci-dessous tranche).
+        $cap = 0.0
+        if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+            $capTexte = "$(& nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>$null | Select-Object -First 1)".Trim()
+            [void][double]::TryParse($capTexte, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$cap)
+        }
+        if ($cap -ge 12.0) {
+            Warn "Carte NVIDIA tres recente (capacite $cap) : PyTorch recent (CUDA 12.8), combinaison non verifiee par l'auteur."
+            Run $cb @("-m", "pip", "install", "torch", "torchaudio", "--index-url", "https://download.pytorch.org/whl/cu128")
+        } elseif (Test-CudaGpu) {
+            Info "Carte NVIDIA detectee : PyTorch 2.6.0 CUDA 12.4."
+            Run $cb @("-m", "pip", "install", "torch==2.6.0", "torchaudio==2.6.0", "--index-url", "https://download.pytorch.org/whl/cu124")
+        } else {
+            Warn "Pas de carte NVIDIA exploitable : Chatterbox tournera sur le processeur (lent, plusieurs fois la duree de l'audio)."
+            Run $cb @("-m", "pip", "install", "torch==2.6.0", "torchaudio==2.6.0", "--index-url", "https://download.pytorch.org/whl/cpu")
+        }
+        Run $cb @("-m", "pip", "install", "-r", (Join-Path $Racine "engines\voice_tts\requirements_chatterbox.txt"))
+        # --no-deps : chatterbox-tts demande gradio et la compilation de spacy-pkuseg, inutiles ici ; ses vraies dependances sont dans le fichier ci-dessus
+        Run $cb @("-m", "pip", "install", "--no-deps", "chatterbox-tts==0.1.7", "resemble-perth")
+        # langues facultatives : un echec ne bloque rien (le texte de la langue concernee est alors traite sans cet outil)
+        foreach ($facultatif in @("spacy-pkuseg", "dicta-onnx", "russian-text-stresser")) {
+            try { Run $cb @("-m", "pip", "install", $facultatif) } catch { Warn "Outil facultatif $facultatif non installe (chinois / hebreu / russe un peu moins bien traites) : le reste fonctionne." }
+        }
+        $serviceCb = Join-Path $Racine "engines\voice_tts\jarvis_chatterbox_service.py"
+        Info "Telechargement et chargement reel du modele Chatterbox (plusieurs Go, une seule fois)..."
+        # les poids vont dans <donnees>\cache\huggingface (HF_HOME fixe plus haut) : c'est le dossier que Jarvis donne au service quand il le lance, donc un seul telechargement
+        $env:JARVIS_TTS_ROOT = $root
+        try { Run $cb @($serviceCb, "--check") } finally { Remove-Item Env:\JARVIS_TTS_ROOT -ErrorAction SilentlyContinue }
+        Set-Content -Path (Join-Path $root "venv_chatterbox\installe.ok") -Value "ok"
+        Ok "Moteur Chatterbox installe et verifie dans $root. Dans le Studio vocal, choisis-le dans la ligne du haut."
+    } catch {
+        Echec-Studio "Moteur Chatterbox" $_
+    }
+}
+
 if ($Audio) {
     try {
         Say "4/6  Studio audio (separation voix / instruments)"
@@ -525,6 +573,7 @@ Info "Controle a tout moment : powershell -ExecutionPolicy Bypass -File .\instal
 if ($StudiosEnEchec.Count -gt 0) { Warn ("Studios dont l'installation a echoue : " + ($StudiosEnEchec -join ", ") + " - relance install.ps1 avec leur option une fois le probleme corrige.") }
 $absents = @()
 if (-not $Voix) { $absents += "-Voix" }
+if (-not $Chatterbox) { $absents += "-Chatterbox" }
 if (-not $Audio) { $absents += "-Audio" }
 if (-not $Photo) { $absents += "-Photo" }
 if (-not $Retouche) { $absents += "-Retouche" }

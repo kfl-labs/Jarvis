@@ -20,10 +20,10 @@ flowchart LR
     M --> NV[Browser pilot]
     M --> SP[Photo + Retouch studios<br/>SDXL]
     M --> SA[Audio studio<br/>stem separation]
-    M --> SV[Voice studio<br/>XTTS-v2]
+    M --> SV[Voice studio<br/>XTTS-v2 or Chatterbox]
     NV -.separate process.-> PW[Playwright / Chromium]
     SP -.separate process.-> PY1[diffusers + PyTorch]
-    SV -.separate process.-> TTS[engines/voice_tts<br/>127.0.0.1:8767]
+    SV -.separate process.-> TTS[engines/voice_tts<br/>XTTS 127.0.0.1:8767<br/>Chatterbox 127.0.0.1:8768]
     SA -.separate process.-> AS[audio-separator]
     S --- CFG[jarvis_config.json<br/>never published]
 ```
@@ -33,7 +33,7 @@ flowchart LR
 | Decision | Reason |
 |---|---|
 | **One process, one file per module.** `jarvis_chat.py` loads every `modules/*.py` that exposes `MODULE` (id, name, icon, version) plus `body_html`, `script_js`, `handle`, `busy` and `self_test` (`init` / `shutdown` are optional). A module whose self-test fails is refused at load, never half-loaded. | A module can be added, removed or replaced without touching the others; each ships its own tests. |
-| **Heavy engines run in their own virtual environment and process** (Chromium, SDXL, XTTS, audio separation). | Dependency conflicts stay isolated, a crash cannot take Jarvis down, and the GPU is released when the process ends. |
+| **Heavy engines run in their own virtual environment and process** (Chromium, SDXL, XTTS, Chatterbox, audio separation). | Dependency conflicts stay isolated, a crash cannot take Jarvis down, and the GPU is released when the process ends. |
 | **Rules first, LLM second.** A French normalisation layer (homophones, conjugations, multi-order sentences, dictation errors) resolves most commands deterministically; the local LLM only classifies what the rules cannot. | Small local models are unreliable at routing; determinism is testable (≈ 670 automated tests) and fast. |
 | **"When Jarvis does not know, it says so."** | A local assistant that guesses silently is worse than one that asks: unknown city → asks or reports the failure, never another city's weather; in reflection mode, it separates what it can do now, what would need something extra, and what is forbidden. |
 | **Permissions by level, everything journaled.** | File access only in folders the user allowed; delete = recycle bin after confirmation; payments/banking blocked without exception; passwords never read or typed; captchas never solved. |
@@ -94,7 +94,7 @@ jarvis_chat.py        server, UI, intent layer, dictation, module loader
 jarvis_config.py      personal settings, data root, geocoding, location (standard library only)
 jarvis_windows.py     Windows window control
 modules/              one file per module (version, tests, HTTP handler, UI fragment)
-engines/voice_tts/    XTTS-v2 service and its two requirement files
+engines/voice_tts/    XTTS-v2 service and Chatterbox service (one at a time), their requirement files
 install.ps1           scripted install (base + optional engines), -Verifier checks only
 start_jarvis.ps1      launcher (FFmpeg and CUDA libraries found, not hard-coded)
 test_comprehension.py ≈ 670 automated tests (the browser tests use a real headless Chromium)

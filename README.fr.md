@@ -20,7 +20,7 @@ vérifiables et une confirmation avant tout geste risqué.
   * **Atelier de code** : boucle écrire, tester, corriger avec des modèles locaux.
   * **Studio photo** et **Studio retouche** : images Stable Diffusion XL et retouche locale ; la carte graphique est libérée après chaque tâche.
   * **Studio audio** et **Atelier de coupe** : séparation voix / instrumental, transcription de chansons, coupe et normalisation de son ou de vidéo.
-  * **Studio vocal** : profils de voix et voix clonée (XTTS-v2).
+  * **Studio vocal** : profils de voix et voix clonée, avec **deux moteurs au choix** sur la ligne du haut de la page : XTTS-v2 (licence non commerciale) ou Chatterbox multilingue (licence MIT, usage commercial possible, avec un panneau d'émotion pour les voix expressives, par exemple de dessin animé). Un seul tourne à la fois. Tout se demande aussi dans le chat (« passe la voix sur Chatterbox », « mets la voix en dessin animé », « plus d'émotion », « expressivité à 1,2 », « langue de la voix en anglais »).
   * **Navigateur** : explore un site et vous guide vers une page, avec autorisations (Playwright / Chromium).
   * **Mails** : lire, résumer, trier, archiver, rédiger et envoyer (après votre vérification) avec les comptes Google et Microsoft que vous connectez vous-même.
   * **Documents** : glissez, collez (Ctrl+V) ou joignez (📎) dans le chat des fichiers texte, Markdown, CSV, JSON, code, Word, Excel, PowerPoint, PDF et des images ; Jarvis répond d'après leur contenu, jamais enregistré dans la conversation.
@@ -51,6 +51,7 @@ Les studios optionnels (voix, audio, photo, retouche) sont lourds : l'installate
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Voix        # studio vocal (XTTS-v2, licence non commerciale à accepter)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Chatterbox # studio vocal, second moteur (MIT, usage commercial possible ; environ 12 Go)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Audio       # studio audio
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Photo       # génération d'images
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Retouche    # retouche
@@ -98,15 +99,15 @@ Les suppressions sont définitives (pas de Corbeille). `Desinstaller_Jarvis.bat 
 * **Matériel :** développé sur une seule RTX 3080 Ti (12 Go). Les autres cartes ne sont pas testées (la série RTX 50 demande des versions CUDA 12.8+). Les moteurs GPU (dictée, images SDXL, voix)
   sont spécifiques à CUDA aujourd'hui ; le studio audio a aussi un moteur DirectML indépendant du fabricant. Sans carte NVIDIA, la dictée et la voix passent sur le processeur et les studios d'images sont inutilisables.
   Un essai sur un portable de 2018 (GTX 960M, 2 Go) a installé correctement mais était très lent. Le portage vers AMD et d'autres cartes reste à faire (voir [ROADMAP.fr.md](ROADMAP.fr.md)).
-* **Installation :** l'installation de base et du navigateur a été rejouée sur un portable vierge ; les installateurs des studios voix, audio, photo et retouche n'ont **pas encore** été rejoués sur une machine vierge.
+* **Installation :** l'installation de base et du navigateur a été rejouée sur un portable vierge ; les installateurs des studios voix, audio, photo et retouche n'ont **pas encore** été rejoués sur une machine vierge. **Chatterbox** (V8.79) est couvert par les tests automatiques du projet avec un moteur simulé ; son installation réelle (PyTorch 2.6.0 + téléchargement du modèle) n'avait **pas** été exécutée sur un vrai Windows par l'auteur à la publication de cette version. L'installateur ne marque le moteur comme installé qu'après le chargement réel du modèle, sinon Jarvis continue avec XTTS. Les cartes RTX série 50 ne sont pas gérées par PyTorch 2.6.0 : l'installateur prend alors un PyTorch récent, non testé.
 * **Navigateur piloté :** une requête lancée par la page précédente à la milliseconde exacte d'un changement de site peut échapper au filtre (environ 1 fois sur 12 lors d'un test de charge). Documenté, journalisé, couvert par un second signal, non éliminé.
 * **Carte et doublons :** Jarvis ne supprime jamais un fichier de plus de 4 Gio (à faire à la main) ; la suppression va à la Corbeille et se restaure depuis celle-ci. Le comportement réel de Windows pour le placement des fenêtres côte à côte et pour l'appel à la Corbeille a été testé par des appels simulés sous Linux puis utilisé sur un vrai PC : signalez toute anomalie.
 * **Services en ligne** (recherche de ville, estimation par adresse IP) et service de localisation de Windows : couverts par des tests simulés, pas exercés contre les vrais services dans la suite automatique.
 * **Langue :** la couche de compréhension vise des commandes dictées en français ; l'interface et les réponses sont en français.
 * **Un module est du code Python exécuté avec vos droits :** n'ajoutez que des modules en qui vous avez confiance (voir [docs/ARCHITECTURE.fr.md](docs/ARCHITECTURE.fr.md)).
-* **Les modèles gardent leur propre licence :** XTTS-v2 est non commercial (vous l'acceptez pendant l'installation de la voix) ; vérifiez chaque modèle avant tout usage commercial.
+* **Les modèles gardent leur propre licence :** XTTS-v2 est non commercial (vous l'acceptez pendant l'installation de la voix) ; Chatterbox est sous licence MIT (usage commercial permis ; ses audios portent un filigrane inaudible PerTh que Jarvis ne retire pas). La licence d'une *voix clonée* est un autre sujet : il faut avoir le droit d'utiliser la voix de départ. Vérifiez chaque modèle avant tout usage commercial.
 
 ## Licence
 
 Jarvis est publié sous **GNU GPL v3** (voir [LICENSE](LICENSE)) : vous pouvez l'utiliser, le modifier et le redistribuer, à condition que les versions modifiées que vous distribuez restent sous la même licence, avec leur code source.
-Les modèles et moteurs installés séparément (Ollama, Whisper, SDXL, XTTS-v2…) gardent leurs propres licences ; XTTS-v2 est non commercial.
+Les modèles et moteurs installés séparément (Ollama, Whisper, SDXL, XTTS-v2…) gardent leurs propres licences ; XTTS-v2 est non commercial, Chatterbox est sous licence MIT.

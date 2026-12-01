@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.78.0"
+VERSION = "8.79.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -179,7 +179,7 @@ HTML = r'''<!doctype html>
 <button id="newChat" class="newchat">＋ Nouvelle conversation</button><div class="side-label">Conversations</div><div id="conversationList" class="conversation-list"></div><div class="side-label">Tâches en cours</div><div id="jobPanel" class="queue-panel"><div class="queue-empty">Rien en cours</div></div><div class="side-label queue-head"><span>Liste d’attente</span><button id="queueStartAll" class="queue-mini hidden" type="button" title="Lancer les tâches mises en pause (⏸), une par une">▶ Tout lancer</button><button id="queuePause" class="queue-mini hidden" type="button" title="Mettre la file en pause (la tâche en cours se termine)">⏸</button></div><div id="queueBanner" class="queue-banner hidden"><span>File en pause</span><button id="queueResume" type="button">▶ Reprendre</button></div><div id="queuePanel" class="queue-panel"><div class="queue-empty">Rien en attente</div></div>
 <div class="side-label">État des services</div>
 <div class="statusline"><span id="statusDot" class="dot"></span><span id="statusText">Vérification d’Ollama…</span><button id="gpuBtn" class="iconbtn" type="button" title="Carte graphique : qui occupe la mémoire, décharger, priorité à la voix" style="margin-left:auto;padding:1px 6px;font-size:11px">🎛</button><button id="vramFree" class="iconbtn" type="button" title="Décharger Qwen et la dictée de la carte graphique tout de suite (ils se rechargent tout seuls à la prochaine utilisation)" style="margin-left:4px;padding:1px 8px;font-size:11px">⏻ Off</button></div><div id="gpuPanel" class="gpu-panel hidden"></div>
-<div class="statusline"><span id="ttsDot" class="dot"></span><span id="ttsStatusText">Studio XTTS : sur demande</span><button id="ttsOff" class="iconbtn hidden" type="button" title="Arrêter le service vocal tout de suite et libérer la carte graphique (il redémarrera à la prochaine génération)" style="margin-left:auto;padding:1px 8px;font-size:11px">⏻ Off</button></div>
+<div class="statusline"><span id="ttsDot" class="dot"></span><span id="ttsStatusText">Voix clonée : sur demande</span><button id="ttsOff" class="iconbtn hidden" type="button" title="Arrêter le service vocal tout de suite et libérer la carte graphique (il redémarrera à la prochaine génération)" style="margin-left:auto;padding:1px 8px;font-size:11px">⏻ Off</button></div>
 <div class="statusline"><span id="internetDot" class="dot"></span><span id="internetText">Internet : vérification…</span><button id="internetToggle" class="iconbtn" type="button" title="Éteindre Internet : Jarvis répondra sans chercher sur le Web" aria-pressed="true" style="margin-left:auto;padding:1px 8px;font-size:11px">⏻ Off</button></div>
 <div class="statusline" id="localClock">Heure Windows : —</div>
 <div class="sidebar-note mini" title="Confidentialité La discussion et les profils audio restent sur cet ordinateur. La lecture standard dépend des voix proposées par le navigateur et Windows. Les fichiers importés restent dans des dossiers de voix séparés ; aucun profil n’est remplacé automatiquement.">🔒 Tout reste sur cet ordinateur</div>
@@ -540,7 +540,7 @@ function refreshSystemVoices(){
   if(xttsVoices.length){
     const ms=document.createElement('optgroup');ms.label='Voix Windows (Microsoft)';
     fr.forEach(v=>addVoice(ms,v));select.append(ms);
-    const cl=document.createElement('optgroup');cl.label='Voix clonées (XTTS, chargées à la lecture)';
+    const cl=document.createElement('optgroup');cl.label='Voix clonées (chargées à la lecture)';
     xttsVoices.forEach(v=>{const option=document.createElement('option');option.value='xtts:'+v.id;option.textContent='🎙 '+v.name;cl.append(option)});
     select.append(cl);
   }else fr.forEach(v=>addVoice(select,v));
@@ -653,10 +653,10 @@ async function speakMessageXtts(text,button,status,voiceId){
   stopActiveAudio();
   const me={button};xttsActive=me;
   button.textContent='⏹ Arrêter la lecture';
-  status.textContent='Voix clonée : préparation… (au premier lancement, XTTS doit d’abord se charger : compte une bonne minute)';
+  status.textContent='Voix clonée : préparation… (au premier lancement, le moteur de voix doit d’abord se charger : compte une bonne minute)';
   const reset=msg=>{if(xttsActive===me)xttsActive=null;button.textContent='🔊 Lire à voix haute';status.textContent=msg};
   try{
-    const r=await xttsSpeak(text,voiceId,{onPlay(){if(xttsActive===me)status.textContent='Lecture avec la voix clonée XTTS.'}});
+    const r=await xttsSpeak(text,voiceId,{onPlay(){if(xttsActive===me)status.textContent='Lecture avec la voix clonée.'}});
     reset(r==='cancel'?'Lecture arrêtée.':'Lecture terminée.');
   }catch(e){reset('Voix clonée indisponible ('+(e.message||'erreur')+'). Choisis une voix Microsoft dans le menu.')}
 }
@@ -1542,7 +1542,7 @@ function speakVoiceXtts(text,voiceId){
     stopActiveAudio();
     const pb={xtts:true,waiting:true,finish:resolve};
     voicePlayback=pb;
-    micStatus.textContent='🎙 Voix clonée : préparation… (XTTS se charge à la première lecture)';
+    micStatus.textContent='🎙 Voix clonée : préparation… (le moteur de voix se charge à la première lecture)';
     xttsSpeak(text,voiceId,{onPlay(){pb.waiting=false;pb.audible=true;micStatus.textContent='🔊 Jarvis répond… Parle pour l’interrompre.'}}).then(()=>{
       if(voicePlayback===pb)voicePlayback=null;resolve();
     },err=>{
@@ -8109,7 +8109,8 @@ def _gpu_snapshot():
         holders.append({"id": "qwen", "label": "Qwen (discussion)", "loaded": False, "vram_mb": 0, "where": ""})
     holders.append({"id": "whisper", "label": "Dictée (Whisper)", "loaded": bool(raw.get("whisper")), "vram_mb": None, "where": ""})
     vstate = str((raw.get("voix") or {}).get("state") or "")
-    holders.append({"id": "voix", "label": "Voix clonée (XTTS)", "loaded": vstate in ("ready", "loading"), "vram_mb": None,
+    vlabel = str((raw.get("voix") or {}).get("engine_label") or "XTTS")          # 8.79.0 : le moteur de voix choisi dans le Studio vocal (XTTS ou Chatterbox)
+    holders.append({"id": "voix", "label": "Voix clonée (" + vlabel[:20] + ")", "loaded": vstate in ("ready", "loading"), "vram_mb": None,
                     "where": {"ready": "prête", "loading": "chargement"}.get(vstate, "")})
     known = sum(h["vram_mb"] or 0 for h in holders)
     other = None
@@ -13636,7 +13637,7 @@ _MODULE_DESCRIPTIONS = {
     "studio_audio": "Sépare la voix et l'instrumental d'une chanson, transcrit un fichier en texte et sous-titres, nettoie une voix.",
     "studio_photo": "Génère des images avec l'IA, sur ta carte graphique, sans Internet.",
     "studio_retouche": "Retouche une zone d'une photo : on peint la zone, on dit ce qu'on veut à la place.",
-    "studio_vocal": "Voix clonée (XTTS), lecture à voix haute et carnet de mots (prononciation et corrections de la dictée).",
+    "studio_vocal": "Voix clonée (XTTS-v2 non commercial ou Chatterbox usage commercial, au choix), lecture à voix haute et carnet de mots (prononciation et corrections de la dictée).",
 }
 
 

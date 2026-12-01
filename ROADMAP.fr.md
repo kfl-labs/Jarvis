@@ -65,6 +65,7 @@ Pistes agentiques liées :
 ## 6. Améliorations par module
 
 * **Écran :** attendre qu'une fenêtre ou un élément apparaisse ; piloter plus fiablement la barre des tâches et la recherche Windows.
+* **Badge « licence commerciale » dans chaque module (règle fixe pour tout nouveau module).** Chaque module affiche, en gros à côté de son titre, s'il peut servir à un travail commercial. Un module qui n'a qu'un seul cas l'indique (« licence commerciale autorisée » ou « non autorisée ») ; un module qui a plusieurs moteurs ou modèles propose une case à cocher « Licence commerciale » : cochée, seuls les moteurs et modèles qui autorisent l'usage commercial restent disponibles. **Fait dans le Studio vocal (V8.79, ligne du haut : XTTS non commercial / Chatterbox MIT) ; reste à faire pour le Studio photo (modèles SDXL), le Studio retouche, le Studio audio et les autres modules.**
 * **Studio vocal :** essayer une seule phrase avant une longue narration (vérifier voix et prononciation en quelques secondes) ; lire un long texte ou document chapitre par chapitre (un audio par chapitre, on refait seulement un chapitre raté) ; gérer les extraits d'une voix.
 * **Studio audio :** traitement par lot ; un modèle de séparation spécialisé pour les chansons difficiles.
 * **Studio retouche :** détourage automatique et autres outils pratiques.
