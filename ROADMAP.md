@@ -65,6 +65,7 @@ Related agentic directions:
 ## 6. Improvements by module
 
 * **Screen:** wait until a window or an element appears; drive the taskbar and the Windows search more reliably.
+* **Commercial-licence badge in every module (a fixed rule for any new module).** Each module shows, in large letters next to its title, whether it can be used for commercial work. A module with a single case states it ("commercial licence allowed" or "not allowed"); a module with several engines or models offers a check box "Commercial licence": when ticked, only the engines and models that allow commercial use stay available. **Built in the Voice studio (V8.79, top line: XTTS non-commercial / Chatterbox MIT); still to do for the Photo studio (SDXL models), the Retouch studio, the Audio studio and the other modules.**
 * **Voice studio:** try a single sentence before a long narration (check voice and pronunciation in seconds); read a long text or document chapter by chapter (one audio per chapter, redo only a failed one); manage the extracts of a voice.
 * **Audio studio:** batch processing; a specialised voice-separation model for harder songs.
 * **Retouch studio:** automatic cut-out and other practical tools.

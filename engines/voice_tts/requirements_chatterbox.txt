@@ -1,0 +1,24 @@
+# Dependances du moteur Chatterbox multilingue (Studio vocal, usage commercial possible, licence MIT).
+# Installees par install.ps1 -Chatterbox (ou Installer_Chatterbox.bat) dans VoiceTTS\venv_chatterbox, APRES torch / torchaudio
+# (choisis selon la carte : voir install.ps1) et AVANT « pip install --no-deps chatterbox-tts resemble-perth ».
+# Reprises du pyproject.toml officiel de chatterbox-tts 0.1.7 (Resemble AI), sans torch, sans gradio (interface de demo inutile ici)
+# et sans les paquets de langues facultatives (chinois, hebreu, russe : installes a part, un echec ne bloque rien).
+numpy>=1.24.0,<2.0.0; python_version < "3.13"
+numpy>=2.0.0; python_version >= "3.13"
+librosa==0.11.0
+s3tokenizer
+transformers==5.2.0
+diffusers==0.29.0
+conformer==0.3.2
+safetensors==0.5.3
+omegaconf
+pyloudnorm
+einops
+huggingface_hub
+pykakasi==2.3.0
+# utilises par le filigrane Perth (resemble-perth) et par le service Jarvis
+PyYAML>=6.0
+pydub>=0.25.1
+soundfile>=0.12.0
+scipy
+tqdm

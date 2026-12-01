@@ -20,7 +20,7 @@ you can inspect and a confirmation before anything risky.
   * **Code workshop**: write, test and fix loop with local models.
   * **Photo studio** and **Retouch studio**: Stable Diffusion XL images and local retouching; the graphics card is freed after every job.
   * **Audio studio** and **Cutting workshop**: vocal/instrumental separation, song transcription, cut and normalise sound or video.
-  * **Voice studio**: voice profiles and cloned voice (XTTS-v2).
+  * **Voice studio**: voice profiles and cloned voice, with **two engines to choose from** on the top line of the page: XTTS-v2 (non-commercial licence) or Chatterbox multilingual (MIT licence, commercial use possible, with an emotion panel for expressive voices such as cartoon characters). Only one runs at a time. Everything can also be asked in the chat ("switch the voice to Chatterbox", "put the voice in cartoon style", "more emotion", "expressiveness to 1.2", "voice language: English").
   * **Browser**: explores a site and guides you to a page, with permissions (Playwright / Chromium).
   * **Mails**: read, summarise, sort, archive, draft and send (after your check) with the Google and Microsoft mail accounts you connect yourself.
   * **Documents**: drag, paste (Ctrl+V) or attach (📎) text, Markdown, CSV, JSON, code, Word, Excel, PowerPoint, PDF files and images to the chat; Jarvis answers from their content, which is never stored in the conversation.
@@ -51,6 +51,7 @@ The optional studios (voice, audio, photo, retouch) are heavy: the installer off
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Voix        # voice studio (XTTS-v2, non-commercial licence to accept)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Chatterbox # voice studio, second engine (MIT, commercial use possible; about 12 GB)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Audio       # audio studio
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Photo       # image generation
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Retouche    # retouching
@@ -98,15 +99,15 @@ Deletions are permanent (no Recycle Bin). `Desinstaller_Jarvis.bat -Simulation` 
 * **Hardware:** developed on one RTX 3080 Ti (12 GB). Other cards are untested (RTX 50 series needs CUDA 12.8+ builds). The GPU engines (dictation, SDXL images, voice)
   are CUDA-specific today; the audio studio also has a vendor-neutral DirectML engine. Without an NVIDIA card, dictation and voice fall back to the processor and the image studios are not usable.
   A test on a 2018-class laptop (GTX 960M, 2 GB) installed correctly but was very slow. Porting to AMD and other GPUs is future work (see [ROADMAP.md](ROADMAP.md)).
-* **Installation:** the base installation and the browser were replayed on a clean laptop; the voice, audio, photo and retouch studios' installers have **not** been replayed on a clean machine yet.
+* **Installation:** the base installation and the browser were replayed on a clean laptop; the voice, audio, photo and retouch studios' installers have **not** been replayed on a clean machine yet. **Chatterbox** (V8.79) was tested in the project's automated tests with a simulated engine; its real installation (PyTorch 2.6.0 + model download) has **not** been run on a real Windows machine by the author when this version was published. The installer only marks the engine as installed after the model has really loaded, otherwise Jarvis keeps using XTTS. Graphics cards of the RTX 50 series are not supported by PyTorch 2.6.0: the installer then takes a recent PyTorch, untested.
 * **Browser pilot:** a request fired by the previous page at the exact millisecond of a cross-site navigation can slip past the request filter (about 1 time in 12 in a stress test). Documented, journaled, covered by a second signal, not eliminated.
 * **Map and duplicates:** files over 4 GiB are never removed by Jarvis (do it by hand); removal goes to the Recycle Bin and is restored from there. The real Windows behaviour of side-by-side windows and of the Recycle Bin call was tested with simulated calls on Linux and then used on one real PC: report anything odd.
 * **Network lookups** (city search, IP estimate) and the Windows location service are covered by simulated tests, not exercised against the real services in the automated suite.
 * **Language:** the intent layer targets dictated French commands; the interface and answers are French.
 * **A module is Python code that runs with your rights:** add only modules you trust (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
-* **Models keep their own licences:** XTTS-v2 is non-commercial (you accept it during the voice installation); check each model before any commercial use.
+* **Models keep their own licences:** XTTS-v2 is non-commercial (you accept it during the voice installation); Chatterbox is MIT (commercial use allowed; its audio carries an inaudible PerTh watermark that Jarvis does not remove). The licence of a *cloned voice* is a separate matter: you need the right to use the original voice. Check each model before any commercial use.
 
 ## License
 
 Jarvis is released under the **GNU GPL v3** (see [LICENSE](LICENSE)): you may use, modify and redistribute it, provided that modified versions you distribute stay under the same license, with their source.
-Models and engines installed separately (Ollama, Whisper, SDXL, XTTS-v2…) keep their own licenses; XTTS-v2 is non-commercial.
+Models and engines installed separately (Ollama, Whisper, SDXL, XTTS-v2…) keep their own licenses; XTTS-v2 is non-commercial, Chatterbox is MIT.
