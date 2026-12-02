@@ -34,9 +34,14 @@ try:
 except Exception:
     _CFG = None
 
-MODULE = {"id": "documents", "name": "Documents", "icon": "📎", "version": "0.2.0",
+MODULE = {"id": "documents", "name": "Documents", "icon": "📎", "version": "0.3.0",
           "title": "Documents — fichiers joints au chat, images et recherche dans leur contenu", "max_body": 40 * 1024 * 1024 + 65536,
           "chat_first": r"\bmodele (?:de )?vision\b|\b(?:lire|voir|regarder|comprendre|analyser) (?:les |mes |des )?images?\b|\blecture (?:des )?images\b|\bvision (?:est[ -]elle )?(?:installee|prete|active)\b"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"alternatives": True, "dynamique": True, "composants": [
+        {"id": "qwen3-vl", "nom": "Qwen3-VL (modèle de vision)", "licence": "Apache 2.0", "commercial": "oui"},
+        {"source": "llm"}],
+                    "note": "Un autre modèle de vision (réglage « modèle de vision ») n'est utilisé sous licence commerciale que si tu as déclaré sa licence."}
 
 
 def _data_dir(name):
@@ -563,6 +568,25 @@ def _settings():
         return {}
 
 
+def _licence_on():
+    """Règle 11 : la case « licence commerciale » du module Documents est-elle cochée ? (sans contexte : non ; jamais d'exception)"""
+    try:
+        fn = getattr(_CTX[0], "licence_commerciale", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
+
+
+def _licence_model_state(name):
+    """Licence d'un modèle de vision : celle que l'utilisateur a déclarée, sinon « oui » pour Qwen3-VL (Apache 2.0, vérifiée), sinon « inconnue »."""
+    default = "oui" if re.match(r"qwen3-vl", str(name), re.I) else "inconnue"
+    try:
+        fn = getattr(_CTX[0], "licence_choix", None)
+        return fn(str(name), default) if callable(fn) else default
+    except Exception:
+        return default
+
+
 def vision_model():
     name = str(_settings().get("vision_model") or "")
     return name if VISION_NAME.match(name) else DEFAULT_VISION_MODEL
@@ -661,6 +685,9 @@ def describe_image(att_id, question="", reuse=False):
     if reuse and cache.get("last"):
         return cache["last"], ""
     model = vision_model()
+    if _licence_on() and _licence_model_state(model) not in ("oui", "condition"):
+        return None, ("licence commerciale cochée : le modèle de vision « %s » n'a pas de licence commerciale connue (qwen3-vl est en Apache 2.0). "
+                      "Choisis un autre modèle de vision ou déclare la licence de celui-ci." % model)
     ok, msg = vision_status(3)
     if ok is None:
         return None, msg

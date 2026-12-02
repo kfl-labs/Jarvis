@@ -21,7 +21,12 @@ import subprocess
 import threading
 import time
 
-MODULE = {"id": "studio_photo", "name": "Studio photo génération IA", "icon": "🖼", "version": "2.3.1"}
+MODULE = {"id": "studio_photo", "name": "Studio photo génération IA", "icon": "🖼", "version": "2.4.0"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"alternatives": True, "dynamique": True, "composants": [
+        {"id": "sdxl-base", "nom": "Stable Diffusion XL base 1.0", "licence": "CreativeML Open RAIL++-M", "commercial": "condition",
+         "condition": "usage commercial permis, avec les restrictions d'usage de la licence (contenus interdits)"}],
+                    "note": "Tes propres modèles (fichiers .safetensors) ont chacun leur licence, que Jarvis ne peut pas lire : ils sont écartés quand la case est cochée, sauf ceux dont tu as déclaré toi-même la licence commerciale."}
 
 
 try:                                    # réglages personnels (jarvis_config.py, à la racine du projet) : où ranger les données, quels modèles lire
@@ -262,8 +267,8 @@ def _model_dirs():
     return list(MODEL_DIRS) + [PHOTO_ROOT / "modeles"]
 
 
-def scan_models():
-    """Liste les modèles utilisables : SDXL base intégré + fichiers .safetensors trouvés dans les dossiers connus."""
+def _scan_models_raw():
+    """Liste les modèles utilisables : SDXL base intégré + fichiers .safetensors trouvés dans les dossiers connus (avant le filtre de licence)."""
     models = []
     builtin_ok = installed()
     models.append({"id": BUILTIN_ID, "label": "Stable Diffusion XL base 1.0", "kind": "diffusers", "path": str(PHOTO_MODEL_DIR),
@@ -314,6 +319,61 @@ def scan_models():
     return models
 
 
+# --------------------------------------------------------------------------------------------- V8.80 : règle 11 (licence commerciale)
+_LIC = [None]
+
+
+def _licence_ctx(ctx):
+    if ctx is not None:
+        _LIC[0] = ctx
+
+
+def _licence_on():
+    """La case « licence commerciale » de ce module est-elle cochée ? (sans contexte ou au moindre doute : non ; jamais d'exception)"""
+    try:
+        fn = getattr(_LIC[0], "licence_commerciale", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
+
+
+def _licence_state(model):
+    """oui | condition | non | inconnue : la licence du modèle, déclarée par ce module (SDXL) ou par l'utilisateur (ses fichiers) — jamais devinée."""
+    default = "condition" if model.get("builtin") else "inconnue"
+    try:
+        fn = getattr(_LIC[0], "licence_choix", None)
+        return fn(model["id"], default) if callable(fn) else default
+    except Exception:
+        return default
+
+
+def _licence_filter(models):
+    """Licence commerciale cochée : seuls les modèles dont la licence autorise l'usage commercial restent utilisables ; les autres sont écartés avec la raison."""
+    on = _licence_on()
+    for m in models:
+        m["licence"] = _licence_state(m)
+        m["licence_ecartee"] = False
+        if on and m["ok"] and m["licence"] not in ("oui", "condition"):
+            m["ok"], m["licence_ecartee"] = False, True
+            m["reason"] = ("licence commerciale cochée : modèle déclaré non commercial" if m["licence"] == "non"
+                           else "licence commerciale cochée : licence de ce modèle non déclarée (déclare-la dans le Studio photo, « Licence de mes modèles », si tu sais qu'elle l'autorise)")
+    return models
+
+
+def scan_models():
+    """Liste les modèles utilisables, après le filtre de la licence commerciale (règle 11)."""
+    return _licence_filter(_scan_models_raw())
+
+
+def licence_choix_noms():
+    """Les modèles de l'utilisateur (id → nom) : sert à « déclare le modèle … commercial » par le chat."""
+    try:
+        return {m["id"]: m["label"] for m in _scan_models_raw() if not m.get("builtin")}
+    except Exception:
+        return {}
+
+
+
 def load_config():
     try:
         data = json.loads(PHOTO_CONFIG.read_text(encoding="utf-8"))
@@ -347,7 +407,7 @@ def pick_model(style, models, config):
 
 
 def _public_model(model):
-    return {k: model[k] for k in ("id", "label", "style", "ok", "reason", "gb", "builtin")}
+    return {k: model[k] for k in ("id", "label", "style", "ok", "reason", "gb", "builtin", "licence", "licence_ecartee")}
 
 
 def validate_request(data):
@@ -967,6 +1027,7 @@ def _result_chat(ctx, f):
 
 def chat(ctx, cid, message):
     """Commandes par le chat. Renvoie la réponse (texte ou dict avec consigne d'ouverture) ou None si le message ne concerne pas ce module."""
+    _licence_ctx(ctx)
     f = _fold(message).strip()
     if not f:
         return None
@@ -1104,12 +1165,13 @@ def queue_cancel(ctx):
 
 
 def handle(method, sub, query, body, ctx):
+    _licence_ctx(ctx)
     _load_history()
     if method == "GET" and sub == "/status":
         return 200, {"installed": installed(), "python": PHOTO_PY.is_file(), "model": (PHOTO_MODEL_DIR / "model_index.json").is_file(),
                      "busy": _busy(), "version": MODULE["version"], "model_name": "Stable Diffusion XL base 1.0", "models_ok": sum(1 for m in scan_models() if m["ok"]),
                      "formats": {k: v[2] for k, v in FORMATS.items()}, "qualities": {k: v[1] for k, v in QUALITIES.items()},
-                     "max_images": MAX_IMAGES, "saved_dir": str(PHOTO_SAVED), "keep_jobs": KEEP_JOBS}, None
+                     "max_images": MAX_IMAGES, "saved_dir": str(PHOTO_SAVED), "keep_jobs": KEEP_JOBS, "licence_commerciale": _licence_on()}, None
     if method == "GET" and sub == "/jobs":
         with _LOCK:
             jobs = sorted(_JOBS.values(), key=_order, reverse=True)[:KEEP_JOBS]
@@ -1259,6 +1321,7 @@ def handle(method, sub, query, body, ctx):
 
 def init(ctx):
     """Au démarrage de Jarvis (pas au rechargement à chaud) : efface le temporaire d'une session précédente."""
+    _licence_ctx(ctx)
     try:
         if PHOTO_OUT.is_dir():
             try:
@@ -1410,6 +1473,10 @@ def body_html():
    <div class="field"><label for="phStyleGeneral">Général</label><select id="phStyleGeneral" data-style="general"></select></div>
   </div>
   <div id="phModelNote" class="tiny-note"></div>
+  <details id="phLicBox" style="margin-top:8px"><summary class="tiny-note">🏷 Licence de mes modèles (à déclarer toi-même)</summary>
+   <div class="tiny-note" style="margin:6px 0">Jarvis ne peut pas lire la licence d’un fichier .safetensors. Quand la licence commerciale (en haut de cette fenêtre) est cochée, seuls les modèles que tu déclares « commercial autorisé » servent. C’est ta déclaration : vérifie la page du modèle.</div>
+   <div id="phLicList" style="display:flex;flex-direction:column;gap:6px;margin:8px 0"></div>
+  </details>
   <details id="phCompare" style="margin-top:8px"><summary class="tiny-note">⚖ Comparer des modèles (même description, même graine)</summary>
    <div id="phCompareList" style="display:flex;flex-direction:column;gap:4px;margin:8px 0"></div>
    <button id="phCompareGo" class="iconbtn" type="button">⚖ Lancer la comparaison (2 à 4 modèles)</button>
@@ -1478,7 +1545,9 @@ async function loadModels(){const {d}=await api('/models');if(!d)return;modelsOk
  document.querySelectorAll('#phAdv select[data-style]').forEach(sel=>{const st=sel.dataset.style;sel.replaceChildren();const def=d.models.find(m=>m.id===(d.defaults[st]||{}).id);sel.add(new Option('Automatique'+(def?' ('+def.label+')':''),''));modelsOk.forEach(m=>sel.add(new Option(m.label,m.id)));sel.value=d.config[st]&&modelsOk.some(m=>m.id===d.config[st])?d.config[st]:''});
  const list=$('phCompareList');const checked=new Set([...list.querySelectorAll('input:checked')].map(i=>i.value));list.replaceChildren();
  modelsOk.forEach(m=>{const l=document.createElement('label');l.className='tiny-note';l.style.cssText='display:flex;gap:8px;align-items:center';const c=document.createElement('input');c.type='checkbox';c.value=m.id;c.checked=checked.has(m.id);l.append(c,document.createTextNode(' '+m.label));list.append(l)});
- const bad=d.models.filter(m=>!m.ok);$('phModelNote').textContent=bad.length?'Modèles ignorés (incompatibles) : '+bad.map(m=>m.label+' — '+m.reason).join(' ; ')+'.':'';}
+ const bad=d.models.filter(m=>!m.ok&&!m.licence_ecartee),lic=d.models.filter(m=>m.licence_ecartee);$('phModelNote').textContent=(bad.length?'Modèles ignorés (incompatibles) : '+bad.map(m=>m.label+' — '+m.reason).join(' ; ')+'. ':'')+(lic.length?'Écartés par la licence commerciale : '+lic.map(m=>m.label).join(', ')+' (déclare leur licence ci-dessous si elle l’autorise).':'');
+ const ll=$('phLicList');if(ll){ll.replaceChildren();d.models.filter(m=>!m.builtin&&(m.ok||m.licence_ecartee)).forEach(m=>{const row=document.createElement('label');row.className='tiny-note';row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap';row.append(document.createTextNode(m.label+' : '));const sel=document.createElement('select');[['defaut','licence inconnue (par défaut)'],['oui','commercial autorisé'],['non','non commercial']].forEach(o=>sel.add(new Option(o[1],o[0])));sel.value=m.licence==='oui'||m.licence==='condition'?'oui':(m.licence==='non'?'non':'defaut');sel.addEventListener('change',async()=>{try{const r=await fetch('/api/licences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module:'studio_photo',choix:m.id,declare:sel.value})});if(!r.ok){const x=await r.json();setProgress(x.error||'Déclaration impossible.',true)}else{setProgress('Licence de « '+m.label+' » notée (c’est ta déclaration, pas une vérification).');if(window.JarvisLicence)window.JarvisLicence.refresh(true);else loadModels()}}catch(e){setProgress('Déclaration impossible : '+e.message,true)}});row.append(sel);ll.append(row)})}}
+document.addEventListener('jarvis-licence',()=>{try{loadModels()}catch(e){}});
 async function saveModelChoices(){const styles={};document.querySelectorAll('#phAdv select[data-style]').forEach(s=>{styles[s.dataset.style]=s.value});const {r,d}=await postJson('/models/config',{styles});if(!r.ok)setProgress((d&&d.error)||'Enregistrement du choix impossible.',true);else{setProgress('Choix des modèles enregistré.');loadModels()}}
 async function generate(compare){const prompt=$('phPrompt').value.trim();if(!prompt){setProgress('Décris d’abord l’image que tu veux.',true);return}
  const seed=$('phSeed').value.trim();const body={prompt,prompt_en:$('phPromptEn').value.trim(),negative:$('phNegative').value.trim(),format:$('phFormat').value,quality:$('phQuality').value,count:parseInt($('phCount').value,10),translate:$('phTranslate').checked,seed:seed===''?null:seed,style:$('phStyle').value,model:$('phModel').value};

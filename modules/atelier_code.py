@@ -26,8 +26,12 @@ import threading
 import time
 import urllib.request
 
-MODULE = {"id": "atelier_code", "name": "Atelier de code", "icon": "🛠", "version": "1.7.0",
+MODULE = {"id": "atelier_code", "name": "Atelier de code", "icon": "🛠", "version": "1.8.0",
           "title": "Atelier de code — écrire et tester du code en local", "max_body": 2 * 1024 * 1024}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"alternatives": True, "dynamique": True, "composants": [
+        {"id": "qwen3", "nom": "Qwen3 (famille de modèles de langage)", "licence": "Apache 2.0", "commercial": "oui"}],
+                    "note": "Les modèles d'Ollama dont la licence n'est pas connue de Jarvis (autres que Qwen3) sont mis de côté quand la case est cochée, sauf si tu as déclaré leur licence."}
 
 OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_NUM_CTX = 32768
@@ -1877,6 +1881,25 @@ AUTO_DEADLINE = None                                     # V1.7.0 : minutes, pou
 AUTO_MAX_STEPS = 200                                     # V1.7.0 : étapes maximum d'un projet demandé par le chat (c'était 30)
 
 
+def _licence_on():
+    """Règle 11 : la case « licence commerciale » de l'Atelier de code est-elle cochée ? (sans contexte : non ; jamais d'exception)"""
+    try:
+        fn = getattr(_CTX[0], "licence_commerciale", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
+
+
+def _licence_model_state(name):
+    """Licence d'un modèle d'Ollama : celle que l'utilisateur a déclarée, sinon « oui » pour la famille Qwen3 (Apache 2.0, vérifiée), sinon « inconnue »."""
+    default = "oui" if re.match(r"qwen3", str(name), re.I) else "inconnue"
+    try:
+        fn = getattr(_CTX[0], "licence_choix", None)
+        return fn(str(name), default) if callable(fn) else default
+    except Exception:
+        return default
+
+
 def _pick_models():
     """Modèle principal (Qwen 27-32 milliards si présent, sinon le premier) et secondaire (Gemma si présent) parmi ceux d'Ollama."""
     if _LLM[0] is not None:
@@ -1884,6 +1907,12 @@ def _pick_models():
     ok, installed = ollama_models()
     if not ok or not installed:
         raise ValueError("Ollama ne répond pas. Lance Ollama (icône dans la barre des tâches) puis réessaie.")
+    if _licence_on():          # règle 11 : licence commerciale cochée → seuls les modèles d'Ollama dont la licence autorise l'usage commercial (Qwen3, ou déclarés par l'utilisateur)
+        usable = [m for m in installed if _licence_model_state(m) in ("oui", "condition")]
+        if not usable:
+            raise ValueError("Licence commerciale cochée : aucun modèle d'Ollama installé n'a une licence commerciale connue. Qwen3 (Apache 2.0) en a une : installe-le "
+                             "(ollama pull qwen3:8b), ou décoche la licence commerciale en haut de cette fenêtre.")
+        installed = usable
     main = next((m for m in installed if re.search(r"qwen", m, re.I) and re.search(r"27|30|32", m)), installed[0])
     second = next((m for m in installed if re.search(r"gemma", m, re.I)), "")
     return main, second

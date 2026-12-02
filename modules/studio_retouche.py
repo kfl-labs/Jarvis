@@ -28,7 +28,14 @@ import subprocess
 import threading
 import time
 
-MODULE = {"id": "studio_retouche", "name": "Studio Retouche photo", "icon": "🎨", "version": "1.3.2", "max_body": 48 * 1024 * 1024}
+MODULE = {"id": "studio_retouche", "name": "Studio Retouche photo", "icon": "🎨", "version": "1.4.0", "max_body": 48 * 1024 * 1024}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"alternatives": True, "dynamique": True, "declarations_de": "studio_photo", "composants": [
+        {"id": "inpaint", "nom": "Stable Diffusion XL inpainting 0.1 (moteur de retouche dédié)", "licence": "CreativeML Open RAIL++-M", "commercial": "condition",
+         "condition": "usage commercial permis, avec les restrictions d'usage de la licence (contenus interdits)"},
+        {"id": "sdxl-base", "nom": "Stable Diffusion XL base 1.0", "licence": "CreativeML Open RAIL++-M", "commercial": "condition",
+         "condition": "usage commercial permis, avec les restrictions d'usage de la licence (contenus interdits)"}],
+                    "note": "Tes propres modèles de style partagent les déclarations du Studio photo : déclare-les une seule fois, là-bas."}
 
 
 try:                                    # réglages personnels (jarvis_config.py, à la racine du projet) : où ranger les données, quels modèles lire
@@ -370,7 +377,7 @@ def _photo_rank(name):
     return len(PHOTO_WORDS)
 
 
-def scan_models():
+def _scan_models_raw():
     models = [{"id": BUILTIN_ID, "label": "Stable Diffusion XL base 1.0", "kind": "diffusers", "path": str(PHOTO_MODEL_DIR),
                "style": "general", "ok": installed(), "reason": "" if installed() else "non installé", "gb": 7.0, "builtin": True}]
     seen = set()
@@ -419,6 +426,61 @@ def scan_models():
     return models
 
 
+# --------------------------------------------------------------------------------------------- V8.80 : règle 11 (licence commerciale)
+_LIC = [None]
+
+
+def _licence_ctx(ctx):
+    if ctx is not None:
+        _LIC[0] = ctx
+
+
+def _licence_on():
+    """La case « licence commerciale » de ce module est-elle cochée ? (sans contexte ou au moindre doute : non ; jamais d'exception)"""
+    try:
+        fn = getattr(_LIC[0], "licence_commerciale", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
+
+
+def _licence_state(model):
+    """oui | condition | non | inconnue : la licence du modèle, déclarée par ce module (SDXL) ou par l'utilisateur (ses fichiers) — jamais devinée."""
+    default = "condition" if model.get("builtin") else "inconnue"
+    try:
+        fn = getattr(_LIC[0], "licence_choix", None)
+        return fn(model["id"], default) if callable(fn) else default
+    except Exception:
+        return default
+
+
+def _licence_filter(models):
+    """Licence commerciale cochée : seuls les modèles dont la licence autorise l'usage commercial restent utilisables ; les autres sont écartés avec la raison."""
+    on = _licence_on()
+    for m in models:
+        m["licence"] = _licence_state(m)
+        m["licence_ecartee"] = False
+        if on and m["ok"] and m["licence"] not in ("oui", "condition"):
+            m["ok"], m["licence_ecartee"] = False, True
+            m["reason"] = ("licence commerciale cochée : modèle déclaré non commercial" if m["licence"] == "non"
+                           else "licence commerciale cochée : licence de ce modèle non déclarée (déclare-la dans le Studio photo, « Licence de mes modèles », si tu sais qu'elle l'autorise)")
+    return models
+
+
+def scan_models():
+    """Liste les modèles utilisables, après le filtre de la licence commerciale (règle 11)."""
+    return _licence_filter(_scan_models_raw())
+
+
+def licence_choix_noms():
+    """Les modèles de l'utilisateur (id → nom) : sert à « déclare le modèle … commercial » par le chat."""
+    try:
+        return {m["id"]: m["label"] for m in _scan_models_raw() if not m.get("builtin")}
+    except Exception:
+        return {}
+
+
+
 def load_config():
     try:
         data = json.loads(PHOTO_CONFIG.read_text(encoding="utf-8"))
@@ -445,7 +507,7 @@ def pick_model(style, models):
 
 
 def _public_model(model):
-    return {k: model[k] for k in ("id", "label", "style", "ok", "reason", "gb", "builtin")}
+    return {k: model[k] for k in ("id", "label", "style", "ok", "reason", "gb", "builtin", "licence", "licence_ecartee")}
 
 
 def validate_request(data):
@@ -964,6 +1026,7 @@ def _json_body(body):
 
 
 def handle(method, sub, query, body, ctx):
+    _licence_ctx(ctx)
     _load_history()
     if method == "GET" and sub == "/status":
         return 200, {"installed": installed(), "busy": _busy(), "version": MODULE["version"], "models_ok": sum(1 for m in scan_models() if m["ok"]), "inpaint_installed": inpaint_installed(),
@@ -1087,6 +1150,7 @@ def handle(method, sub, query, body, ctx):
 
 
 def init(ctx):
+    _licence_ctx(ctx)
     """Au démarrage de Jarvis (pas au rechargement à chaud) : efface le temporaire d'une session précédente."""
     try:
         if RET_OUT.is_dir():
@@ -1812,7 +1876,8 @@ async function status(){const {d}=await api('/status');if(!d)return;
  $('rtEngineNote').textContent=d.inpaint_installed?'Moteur de retouche dédié (SDXL inpainting) : installé et utilisé par défaut.':'Moteur de retouche dédié : non installé — lance install.ps1 -Retouche pour une retouche bien plus cohérente. En attendant, un de tes modèles de style est utilisé.';
  $('rtGenerate').disabled=!d.installed||d.busy}
 async function loadModels(){const {d}=await api('/models');if(!d)return;const ok=d.models.filter(m=>m.ok);const pick=$('rtModel'),keep=pick.value;pick.replaceChildren(new Option('Selon le type (recommandé)',''));ok.forEach(m=>pick.add(new Option(m.label+' ('+m.gb+' Go)',m.id)));pick.value=[...pick.options].some(o=>o.value===keep)?keep:'';
- const bad=d.models.filter(m=>!m.ok);$('rtModelNote').textContent=bad.length?'Modèles ignorés (incompatibles) : '+bad.map(m=>m.label+' — '+m.reason).join(' ; ')+'.':''}
+ const bad=d.models.filter(m=>!m.ok&&!m.licence_ecartee),lic=d.models.filter(m=>m.licence_ecartee);$('rtModelNote').textContent=(bad.length?'Modèles ignorés (incompatibles) : '+bad.map(m=>m.label+' — '+m.reason).join(' ; ')+'. ':'')+(lic.length?'Écartés par la licence commerciale : '+lic.map(m=>m.label).join(', ')+' (déclare leur licence dans le Studio photo si elle l’autorise).':'')}
+document.addEventListener('jarvis-licence',()=>{try{loadModels();status()}catch(e){}});
 async function showImages(job){clearBlobs();const box=$('rtImages');box.replaceChildren();$('rtResult').classList.remove('hidden');
  let meta='Terminé en '+fmtTime(job.elapsed_s)+' · calcul sur : '+(job.accel||'—');if(job.models&&job.models.length)meta+=' · modèle : '+job.models.map(m=>m.label).join(', ');if(job.mode==='replace'&&job.prompt&&job.prompt!==job.original)meta+=' · description envoyée au moteur : « '+job.prompt+' »';if(job.note)meta+=' · '+job.note;$('rtMeta').textContent=meta;
  for(const o of (job.outputs||[])){const card=document.createElement('div');card.className='rt-card';const img=document.createElement('img');img.alt='Image retouchée';card.append(img);

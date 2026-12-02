@@ -39,8 +39,11 @@ import urllib.request
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-MODULE = {"id": "mails", "name": "Mails", "icon": "✉", "version": "0.9.3", "title": "Mails — Gmail et Outlook", "max_body": 1048576,
+MODULE = {"id": "mails", "name": "Mails", "icon": "✉", "version": "0.9.4", "title": "Mails — Gmail et Outlook", "max_body": 1048576,
           "chat_first": r"\b(?:pi[eè]ces? jointes?|fichiers? (?:[aà] risques?|suspects?)|e[ -]?mails?|mails?|courriels?|messageries?|boites? (?:mail|de reception)|resum\w*|ouvr\w*|affich\w*|lire?|lis|montr\w*|supprim\w*|archiv\w*|class\w*|rang\w*|tri(?:e|er|ez|es)|temps|dur[ée]e|estim\w*|o[uù] en est|avancement|arr[êe]t\w* le (?:tri|rangement|classement)|fini|termin\w*|corbeille|combien|exp[ée]diteurs?|newsletters?|annul\w*|remets|d[ée]sabonn\w*|d[ée]sinscri\w*|bloqu\w*|envo\w*|[ée]cri\w*|r[ée]pond\w*|transf[èe]r\w*|r[ée]dig\w*|compos\w*|carnet|retiens|mots? de passe|applique|oui|ouais|ok|non|annul\w*|confirm\w*|go|vas y|vas-y|d accord|d'accord)\b"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [{"source": "llm"}],
+                    "note": "Le tri des mails utilise le modèle de langage de Jarvis (Ollama). Tes mails restent à toi : rien n'est envoyé hors de l'ordinateur."}
 
 try:                                    # réglages personnels (jarvis_config.py, à la racine du projet)
     import jarvis_config as _CFG

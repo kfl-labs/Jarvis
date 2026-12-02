@@ -24,8 +24,11 @@ import time
 import unicodedata
 from pathlib import Path
 
-MODULE = {"id": "assistant_windows", "name": "Assistant Windows", "icon": "🪟", "version": "0.8.0",
+MODULE = {"id": "assistant_windows", "name": "Assistant Windows", "icon": "🪟", "version": "0.8.1",
           "title": "🪟 Assistant Windows"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [],
+                    "note": "Aucun modèle d'IA : ce module ouvre, range et met au premier plan les fenêtres et les applications de Windows."}
 
 try:
     import jarvis_config as _CFG        # réglages personnels (search_roots) ; absent : dossier de l'utilisateur

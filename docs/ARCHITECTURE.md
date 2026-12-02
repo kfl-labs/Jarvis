@@ -37,6 +37,7 @@ flowchart LR
 | **Rules first, LLM second.** A French normalisation layer (homophones, conjugations, multi-order sentences, dictation errors) resolves most commands deterministically; the local LLM only classifies what the rules cannot. | Small local models are unreliable at routing; determinism is testable (≈ 670 automated tests) and fast. |
 | **"When Jarvis does not know, it says so."** | A local assistant that guesses silently is worse than one that asks: unknown city → asks or reports the failure, never another city's weather; in reflection mode, it separates what it can do now, what would need something extra, and what is forbidden. |
 | **Permissions by level, everything journaled.** | File access only in folders the user allowed; delete = recycle bin after confirmation; payments/banking blocked without exception; passwords never read or typed; captchas never solved. |
+| **Every module declares its commercial-licence status** (`MODULE["licence"]`: components, each `oui` / `condition` / `non` / `inconnue`; `alternatives` when the components are choices). | The core shows one state per module (accepts / cannot / check box / unknown): a module that declares nothing is never shown as "accepts". The module itself enforces it (a refused engine is refused with a message, never replaced silently). State in `jarvis_licences.json`, readable at `GET /api/licences`. |
 
 ### Why modular: adapt and evolve without reinstalling
 

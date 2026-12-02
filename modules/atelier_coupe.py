@@ -29,8 +29,11 @@ import unicodedata
 import time
 import uuid
 
-MODULE = {"id": "atelier_coupe", "name": "Atelier de coupe", "icon": "✂", "version": "1.2.3",
+MODULE = {"id": "atelier_coupe", "name": "Atelier de coupe", "icon": "✂", "version": "1.2.4",
           "title": "Atelier de coupe — couper un son ou une vidéo", "max_body": 150 * 1024 * 1024 + 65536}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [],
+                    "note": "Aucun modèle d'IA : la coupe et la conversion sont faites par ffmpeg. Les droits des fichiers que tu traites restent à respecter."}
 
 MAX_UPLOAD_BYTES = 150 * 1024 * 1024
 MAX_LISTEN_BYTES = 100 * 1024 * 1024          # au-delà, le résultat s'ouvre dans le lecteur de Windows plutôt que dans la page
