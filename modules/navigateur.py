@@ -47,9 +47,12 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "navigateur", "name": "Navigateur", "icon": "🧭", "version": "0.7.1",
+MODULE = {"id": "navigateur", "name": "Navigateur", "icon": "🧭", "version": "0.7.2",
           "chat_first": r"\b(?:navigateur|chromium|youtube|wikipedia)\b|\bcaptchas?\b|\bverification (?:faite|resolue|terminee)\b|\bprends? la main\b|\bmode manuel\b|\b(?:moteurs? de recherche)\b|\b(?:explore|explorer|parcours|cartographie)\b.*\b(?:site|plan)\b|\b(?:emmene|guide)[- ]moi\b|\b(?:reprends|reprendre|poursuis|poursuivre|relance|relancer)\b.*\bexploration\b|\bplans? (?:de|du|des|d)\b|\bou (?:je )?(?:trouve|est|sont)\b|\b[a-z0-9-]+\.(?:com|org|net|fr|be|io|eu|info|tv|co|app|dev|gouv|edu)\b",
           "title": "Navigateur — Chromium piloté par Jarvis (lecture seule ; recherches sur les sites autorisés)"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [{"source": "llm"}],
+                    "note": "Le résumé des pages utilise le modèle de langage de Jarvis (Ollama). Le contenu des sites que tu lis reste soumis à leurs propres conditions."}
 
 
 try:                                    # réglages personnels (jarvis_config.py, à la racine du projet) : où ranger les données, quels modèles lire

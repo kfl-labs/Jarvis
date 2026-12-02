@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.79.0"
+VERSION = "8.80.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -150,7 +150,7 @@ HTML = r'''<!doctype html>
 .md-table-wrap{overflow-x:auto;margin:8px 0;max-width:100%}.md-table{border-collapse:collapse;font-size:14px;min-width:60%;white-space:normal}.md-table th,.md-table td{border:1px solid var(--line);padding:6px 12px;vertical-align:top;text-align:left;white-space:pre-line;line-height:1.4}.md-table th{background:rgba(255,255,255,.07);font-weight:700}.md-table td:first-child{font-weight:600}.md-table tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
 .web-sources{font-size:12px;margin:9px 0 0;max-width:800px}.web-sources summary{cursor:pointer;color:var(--muted);width:max-content;max-width:100%;user-select:none}.web-sources a{display:block;color:var(--accent);overflow-wrap:anywhere;margin:6px 0}.web-sources-list{padding:8px 12px;border:1px solid var(--line);border-radius:9px;margin-top:6px;background:#101925}.main-link{display:block;width:fit-content;max-width:100%;margin:10px 0 3px;padding:10px 14px;background:#183950;border:1px solid #4a90bc;border-radius:10px;color:#b9e5ff;font-weight:650;text-decoration:none;overflow-wrap:anywhere}.main-link:hover{background:#22516d}.main-link-note{font-size:11px;color:var(--muted);margin:2px 0 5px}.hint{text-align:center;color:#728198;font-size:11px;margin:9px auto 0}.footerbuttons{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;flex:1 1 0;min-width:0}.footerbuttons>*{flex:0 0 auto}.footerbuttons .iconbtn{white-space:nowrap;font-size:12.5px;padding:5px 8px}.footerbuttons #systemVoice{width:132px;min-width:0;max-width:150px;text-overflow:ellipsis;padding:5px 7px}.footerbuttons #speechRate{width:64px;min-width:0!important;max-width:70px!important;padding:5px 5px}.footerbuttons .model-pill{white-space:nowrap;padding:5px 9px}.iconbtn{border:1px solid var(--line);background:transparent;color:#9cabc0;border-radius:9px;padding:6px 9px;cursor:pointer}.iconbtn:hover{color:var(--text);background:var(--panel2)}.error{color:var(--red)}.typing{color:var(--muted);font-size:13px;padding:10px 0}.hidden{display:none!important}.message.pending .bubble{opacity:.6}.message-content{position:relative}.msg-del{position:absolute;top:5px;right:6px;width:22px;height:22px;line-height:20px;padding:0;border:1px solid var(--line);border-radius:7px;background:rgba(13,18,27,.92);color:#9cabc0;font-size:12px;cursor:pointer;opacity:0;transition:opacity .12s}.message:hover .msg-del,.msg-del:focus{opacity:.9}.msg-del:hover{color:#fff;background:#6b2330;border-color:#a33a4b}.pending-tag{font-size:11px;color:var(--muted);margin-top:5px}.bubble.collapsed{max-height:15em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}.more-btn{font-size:12px;padding:5px 9px}.fold-top{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:0 0 5px}.fold-top .more-btn{background:#101925}
 
-.select-voice{max-width:180px;background:#151f2d;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:12px;min-width:135px}.manage-voices{white-space:nowrap}.modal{position:fixed;inset:0;background:#05080dcc;backdrop-filter:blur(8px);z-index:50;display:grid;place-items:center;padding:18px}.modal.hidden{display:none!important}.modal-panel{width:min(960px,100%);max-height:92vh;overflow:auto;border:1px solid #34445d;background:#101823;border-radius:20px;box-shadow:0 28px 90px #0009;padding:22px}.modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.modal-head h2{margin:0;font-size:22px}.modal-intro{font-size:13px;color:var(--muted);margin:0 0 18px}#ttsMic.rec,#phMic.rec{background:#7a1f2b;color:#fff}.ver-badge{display:inline-block;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin-left:10px;vertical-align:middle;background:#141e2c;white-space:nowrap}.voice-grid{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:16px}.panel-card{background:#141e2c;border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}.panel-card h3{font-size:15px;margin:0 0 12px}.field{display:flex;flex-direction:column;gap:6px;margin:10px 0}.field label{font-size:12px;color:var(--muted)}.field input[type=text],.field select,.field textarea{width:100%;border:1px solid #35445a;background:#0d1420;color:var(--text);border-radius:9px;padding:10px;font:inherit}.field input[type=file]{width:100%;font-size:12px;color:var(--muted)}.primary-small{border:0;border-radius:9px;background:linear-gradient(135deg,#82c7ff,#8c83ff);color:#09121e;font-weight:700;padding:9px 12px;cursor:pointer}.primary-small:disabled{opacity:.5}.voice-list{display:flex;flex-direction:column;gap:9px;max-height:300px;overflow:auto}.voice-item{background:#0f1722;border:1px solid #2d3b50;border-radius:12px;padding:11px}.voice-item.active{border-color:#74b7ff;box-shadow:inset 0 0 0 1px #74b7ff38}.voice-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.voice-title strong{overflow-wrap:anywhere}.voice-meta{font-size:12px;color:var(--muted);margin:5px 0 9px}.voice-actions{display:flex;gap:6px;flex-wrap:wrap}.voice-actions button{font-size:12px;padding:6px 8px}.danger{border-color:#7a3e48!important;color:#ffb5b5!important}.panel-status{font-size:12px;color:var(--muted);min-height:18px;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}.read-text{min-height:100px;max-height:220px;resize:vertical}.modal-audio{display:block;width:100%;margin-top:10px}.tiny-note{font-size:11px;color:#8594a8;line-height:1.5}.modal-divider{border:0;border-top:1px solid var(--line);margin:16px 0}.file-list{font-size:11px;color:#99aac0;overflow-wrap:anywhere;margin:5px 0 0}.inline-audio{max-width:100%}
+.select-voice{max-width:180px;background:#151f2d;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:12px;min-width:135px}.manage-voices{white-space:nowrap}.modal{position:fixed;inset:0;background:#05080dcc;backdrop-filter:blur(8px);z-index:50;display:grid;place-items:center;padding:18px}.modal.hidden{display:none!important}.modal-panel{width:min(960px,100%);max-height:92vh;overflow:auto;border:1px solid #34445d;background:#101823;border-radius:20px;box-shadow:0 28px 90px #0009;padding:22px}.modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.modal-head h2{margin:0;font-size:22px}.modal-intro{font-size:13px;color:var(--muted);margin:0 0 18px}#ttsMic.rec,#phMic.rec{background:#7a1f2b;color:#fff}.ver-badge{display:inline-block;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin-left:10px;vertical-align:middle;background:#141e2c;white-space:nowrap}.modal-title-wrap{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;min-width:0}.lic-slot{display:inline-flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.lic{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;border-radius:10px;padding:5px 12px;border:1px solid var(--line);background:#141e2c;color:var(--text)}.lic-ok{color:#7ee2a8;border-color:#2c6b4c;background:#10261c}.lic-no{color:#ff9a9a;border-color:#7a3434;background:#2a1414}.lic-unk{color:#ffd37a;border-color:#6b5a2c;background:#262010}.lic-off{color:var(--text)}.lic-choice{cursor:pointer;user-select:none}.lic-choice input{width:18px;height:18px;margin:0;accent-color:#3fbf7f;cursor:pointer}.lic-state{font-size:12px;font-weight:500;color:var(--muted)}.voice-grid{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:16px}.panel-card{background:#141e2c;border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}.panel-card h3{font-size:15px;margin:0 0 12px}.field{display:flex;flex-direction:column;gap:6px;margin:10px 0}.field label{font-size:12px;color:var(--muted)}.field input[type=text],.field select,.field textarea{width:100%;border:1px solid #35445a;background:#0d1420;color:var(--text);border-radius:9px;padding:10px;font:inherit}.field input[type=file]{width:100%;font-size:12px;color:var(--muted)}.primary-small{border:0;border-radius:9px;background:linear-gradient(135deg,#82c7ff,#8c83ff);color:#09121e;font-weight:700;padding:9px 12px;cursor:pointer}.primary-small:disabled{opacity:.5}.voice-list{display:flex;flex-direction:column;gap:9px;max-height:300px;overflow:auto}.voice-item{background:#0f1722;border:1px solid #2d3b50;border-radius:12px;padding:11px}.voice-item.active{border-color:#74b7ff;box-shadow:inset 0 0 0 1px #74b7ff38}.voice-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.voice-title strong{overflow-wrap:anywhere}.voice-meta{font-size:12px;color:var(--muted);margin:5px 0 9px}.voice-actions{display:flex;gap:6px;flex-wrap:wrap}.voice-actions button{font-size:12px;padding:6px 8px}.danger{border-color:#7a3e48!important;color:#ffb5b5!important}.panel-status{font-size:12px;color:var(--muted);min-height:18px;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}.read-text{min-height:100px;max-height:220px;resize:vertical}.modal-audio{display:block;width:100%;margin-top:10px}.tiny-note{font-size:11px;color:#8594a8;line-height:1.5}.modal-divider{border:0;border-top:1px solid var(--line);margin:16px 0}.file-list{font-size:11px;color:#99aac0;overflow-wrap:anywhere;margin:5px 0 0}.inline-audio{max-width:100%}
 
 @media(max-width:720px){.voice-grid{grid-template-columns:1fr}.modal-panel{padding:14px}.select-voice{max-width:130px;min-width:100px}.app{grid-template-columns:1fr}.sidebar{display:none}.topbar{padding:0 15px}.messages{padding:20px 14px}.welcome{margin-top:5vh}.welcome h2{font-size:23px}.suggestions{grid-template-columns:1fr}.composer-wrap{padding:10px 10px 14px}.model-pill{display:none}}
 
@@ -753,6 +753,31 @@ document.querySelectorAll('[data-mod]').forEach(btn=>{const id=btn.getAttribute(
 document.querySelectorAll('[data-modclose]').forEach(b=>b.addEventListener('click',()=>document.getElementById('mod_modal_'+b.getAttribute('data-modclose')).classList.add('hidden')));
 document.querySelectorAll('[data-modreload]').forEach(b=>b.addEventListener('click',async()=>{const id=b.getAttribute('data-modreload'),note=document.getElementById('mod_notice_'+id);note.classList.remove('error');note.textContent='Rechargement du module…';try{const r=await fetch('/api/modules/reload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});let d={};try{d=await r.json()}catch(e){}if(!r.ok){note.classList.add('error');note.textContent=d.error||'Rechargement impossible.';return}note.textContent='Module rechargé. Actualisation de la page…';setTimeout(()=>location.reload(),600)}catch(e){note.classList.add('error');note.textContent='Rechargement impossible : '+e.message}}));
 (function(){
+let licSig='',licFirst=true;
+const LMARK={oui:'✅ ',non:'⛔ ',inconnue:'❔ '};
+function licBuild(el,m){el.textContent='';if(!m)return;
+ const nl=String.fromCharCode(10);
+ const tip=(m.composants||[]).map(c=>c.nom+' — '+(c.licence||'licence ?')+' — '+c.mot+(c.condition?' ('+c.condition+')':'')).join(nl)+(m.note?nl+m.note:'');
+ if(m.mode==='choix'){
+  const lab=document.createElement('label');lab.className='lic lic-choice '+(m.commercial?'lic-ok':'lic-off');lab.title=tip;
+  const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!m.commercial;cb.setAttribute('data-lic-toggle',m.id);
+  lab.append(cb,document.createTextNode(' Licence commerciale'));
+  const st=document.createElement('span');st.className='lic-state';st.textContent=m.commercial?'cochée : seuls les choix qui l’autorisent servent':'décochée : tous les choix sont disponibles (usage non commercial)';
+  el.append(lab,st);return}
+ const s=document.createElement('span');s.className='lic '+(m.mode==='oui'?'lic-ok':m.mode==='non'?'lic-no':'lic-unk');s.title=tip;s.textContent=(LMARK[m.mode]||'')+m.texte;el.append(s)}
+function licPaint(d){document.querySelectorAll('[data-lic]').forEach(el=>licBuild(el,(d.modules||[]).find(x=>x.id===el.getAttribute('data-lic'))))}
+async function licRefresh(force){try{const r=await fetch('/api/licences');if(!r.ok)return;const d=await r.json();
+ const sig=JSON.stringify((d.modules||[]).map(m=>[m.id,m.mode,m.commercial,(m.composants||[]).map(c=>c.etat),m.declares]));
+ if(force||sig!==licSig){licSig=sig;licPaint(d);if(!licFirst||force)document.dispatchEvent(new CustomEvent('jarvis-licence',{detail:d}));licFirst=false}}catch(e){}}
+document.addEventListener('change',async e=>{const cb=e.target&&e.target.closest&&e.target.closest('[data-lic-toggle]');if(!cb)return;
+ const id=cb.getAttribute('data-lic-toggle'),want=cb.checked;cb.disabled=true;
+ try{const r=await fetch('/api/licences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module:id,commercial:want})});let d={};try{d=await r.json()}catch(x){}
+  const note=document.getElementById('mod_notice_'+id);if(note){note.classList.toggle('error',!r.ok);note.textContent=r.ok?(want?'Licence commerciale cochée : seuls les moteurs et modèles qui l’autorisent sont utilisés.':'Licence commerciale décochée : tous les moteurs sont de nouveau disponibles.'):(d.error||'Réglage impossible.')}
+  await licRefresh(true)}catch(x){cb.checked=!want}finally{cb.disabled=false}});
+licRefresh(false);setInterval(()=>{if(!document.hidden)licRefresh(false)},4000);
+window.JarvisLicence={refresh:licRefresh};
+})();
+(function(){
 const panel=document.getElementById('modulesPanel'),openBtn=document.getElementById('modulesPanelButton');if(!panel||!openBtn)return;
 const grid=document.getElementById('modulesGrid'),search=document.getElementById('modulesSearch'),note=document.getElementById('modulesNotice');
 let cards=[],timer=null,lastSig='';
@@ -764,10 +789,11 @@ function render(){const q=fold(search.value).trim();grid.replaceChildren();const
  list.forEach(c=>{const row=document.createElement('div');row.className='voice-item';row.setAttribute('data-card',c.id);
   const t=document.createElement('div');t.className='voice-title';const nm=document.createElement('strong');nm.textContent=c.icon+' '+c.name;const st=document.createElement('span');st.className='tiny-note'+(c.state==='repli'||c.state==='erreur'?' error':'');st.textContent='V'+c.version+' · '+(STATE[c.state]||c.state);t.append(nm,st);
   const m=document.createElement('div');m.className='voice-meta';m.textContent=c.description||'';
+  const lc=document.createElement('div');lc.className='tiny-note';const lq=c.licence||{};lc.textContent=lq.texte?((lq.mode==='oui'?'✅ ':lq.mode==='non'?'⛔ ':lq.mode==='choix'?(lq.commercial?'☑ ':'☐ '):'❔ ')+lq.texte):'';
   const act=document.createElement('div');act.className='voice-actions';
   const go=document.createElement('button');go.type='button';go.className='iconbtn';go.textContent='Ouvrir';go.disabled=!c.available;go.addEventListener('click',()=>{closePanel();const b=document.querySelector('[data-mod="'+c.id+'"]');if(b)b.click()});
   const star=document.createElement('button');star.type='button';star.className='iconbtn';star.textContent=c.favori?'⭐ Dans la barre':'☆ Mettre dans la barre';star.setAttribute('aria-pressed',c.favori?'true':'false');star.addEventListener('click',()=>toggleFav(c));
-  act.append(go,star);row.append(t,m);if(c.error&&!c.available){const e=document.createElement('div');e.className='tiny-note error';e.textContent=c.error;row.append(e)}row.append(act);grid.append(row)})}
+  act.append(go,star);row.append(t,m,lc);if(c.error&&!c.available){const e=document.createElement('div');e.className='tiny-note error';e.textContent=c.error;row.append(e)}row.append(act);grid.append(row)})}
 function take(d,force){const sig=JSON.stringify(d.modules||[]);cards=d.modules||[];applyBar();if(force||sig!==lastSig){lastSig=sig;render()}}
 async function load(force){try{const r=await fetch('/api/modules/favoris');const d=await r.json();if(!r.ok)throw new Error(d.error||'Erreur');take(d,force);if(force){note.textContent='';note.classList.remove('error')}}catch(e){note.textContent='Liste indisponible : '+e.message;note.classList.add('error')}}
 async function send(body,okText){try{const r=await fetch('/api/modules/favoris',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Échec');take(d,true);note.classList.remove('error');note.textContent=okText}catch(e){note.textContent='Erreur : '+e.message;note.classList.add('error')}}
@@ -12277,6 +12303,13 @@ def _modules_chat(conversation_id, message_text):
     V8.45 : la réponse peut être un dict {"reply", "action"} : la consigne d'ouverture est gardée pour la page (voir _take_ui_action).
     Une panne ou un retard d'un module ne bloque jamais Jarvis : l'erreur est journalisée et le circuit habituel continue."""
     message_text = _dictation_fix(message_text)
+    try:
+        licence_reply = _licence_chat(message_text)           # V8.80 (règle 11) : « active la licence commerciale du Studio photo »
+    except Exception as exc:
+        licence_reply = None
+        _module_ctx_journal("licence", "Licence commerciale", "erreur_technique", "La commande par le chat a échoué : Jarvis continue.", exc.__class__.__name__ + ": " + str(exc)[:160])
+    if licence_reply:
+        return licence_reply
     multi = _modules_chat_multi(conversation_id, message_text)
     if multi:
         return multi
@@ -13401,6 +13434,383 @@ def _last_assistant_text(conversation_id, min_len=120):
     return ""
 
 
+# =====================================================================================================
+# V8.80.0 — RÈGLE FONDAMENTALE 11 (1/12/2026, demande de l'utilisateur) : « LICENCE COMMERCIALE » DANS CHAQUE MODULE
+#   • Chaque module affiche EN GROS, à côté de son titre, s'il peut servir sous licence commerciale.
+#   • S'il n'a qu'un seul cas, il dit l'état : « Accepte les licences commerciales » ou « Ne peut pas être utilisé sous licence commerciale ».
+#   • S'il a plusieurs choix (moteurs, modèles), il propose une CASE : cochée, seuls les choix dont la licence autorise l'usage commercial servent.
+#   • Chaque module DÉCLARE sa situation dans MODULE["licence"] ; le cœur affiche, mémorise la case (jarvis_licences.json), répond au chat et à /api/licences.
+#   • JAMAIS de licence inventée : un choix non déclaré est « inconnue » et reste écarté en mode commercial tant que l'utilisateur ne l'a pas déclaré lui-même.
+#   MODULE["licence"] = {"alternatives": bool (les composants sont des CHOIX, un seul sert à la fois), "dynamique": bool (d'autres choix s'ajoutent à l'exécution :
+#   modèles de l'utilisateur), "composants": [{"id", "nom", "licence", "commercial": "oui"|"condition"|"non"|"inconnue", "condition": "…", "source": "llm"}],
+#   "declarations_de": "autre_module" (partage les déclarations de l'utilisateur), "note": "…"}.
+#   Fonctions facultatives d'un module : licence_choix_noms() → {id: nom} des choix dynamiques (pour « déclare le modèle X commercial » par le chat).
+# =====================================================================================================
+LICENCES_PATH = ROOT / "jarvis_licences.json"
+_LIC_LOCK = threading.RLock()
+LIC_STATES = ("oui", "condition", "non", "inconnue")
+LIC_USABLE = ("oui", "condition")
+_LIC_WORDS = {"oui": "usage commercial autorisé", "condition": "usage commercial autorisé sous conditions", "non": "usage commercial interdit",
+              "inconnue": "licence non vérifiée"}
+_LIC_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\-]{0,79}")
+_LIC_LLM = {"qwen3": "Apache 2.0"}          # familles de modèles de langage dont la licence a été VÉRIFIÉE (Qwen3 et Qwen3-VL : Apache 2.0) ; toute autre = « inconnue »
+
+
+def _lic_llm():
+    """Le modèle de langage de Jarvis (Ollama) avec sa licence connue, ou « inconnue »."""
+    family = re.split(r"[:\s]", str(OLLAMA_MODEL))[0].lower()
+    licence = _LIC_LLM.get(family, "")
+    return {"id": "llm", "nom": str(OLLAMA_MODEL) + " (modèle de langage de Jarvis)", "licence": licence, "commercial": "oui" if licence else "inconnue", "condition": ""}
+
+
+def _lic_read():
+    """{"modules": {id: True}, "declare": {module: {choix: état}}}. Fichier absent ou abîmé : rien de coché, rien de déclaré (jamais d'exception)."""
+    out = {"modules": {}, "declare": {}}
+    try:
+        raw = json.loads(LICENCES_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if not isinstance(raw, dict):
+        return out
+    if isinstance(raw.get("modules"), dict):
+        out["modules"] = {k: True for k, v in raw["modules"].items() if isinstance(k, str) and MODULE_ID_RE.fullmatch(k) and v is True}
+    if isinstance(raw.get("declare"), dict):
+        for mod, rows in raw["declare"].items():
+            if not (isinstance(mod, str) and MODULE_ID_RE.fullmatch(mod) and isinstance(rows, dict)):
+                continue
+            clean = {c: s for c, s in rows.items() if isinstance(c, str) and _LIC_ID_RE.fullmatch(c) and s in LIC_STATES}
+            if clean:
+                out["declare"][mod] = dict(list(clean.items())[:500])
+    return out
+
+
+def _lic_write(data):
+    """Écriture atomique ; lève OSError si le disque refuse."""
+    with _LIC_LOCK:
+        tmp = LICENCES_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"version": 1, "modules": data["modules"], "declare": data["declare"]}, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, LICENCES_PATH)
+
+
+def _lic_entry(module_id):
+    with _MODULES_LOCK:
+        return _MODULES.get(module_id)
+
+
+def _lic_declaration(mod):
+    """MODULE["licence"] d'un module chargé, nettoyé ; None si le module n'en déclare pas (« licence non vérifiée », jamais un oui par défaut)."""
+    meta = getattr(mod, "MODULE", None) if mod is not None else None
+    raw = meta.get("licence") if isinstance(meta, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    comps = []
+    for c in raw.get("composants") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("source") == "llm":
+            comps.append(_lic_llm())
+            continue
+        if not isinstance(c.get("id"), str) or not _LIC_ID_RE.fullmatch(c["id"]):
+            continue
+        comps.append({"id": c["id"], "nom": str(c.get("nom") or c["id"])[:90], "licence": str(c.get("licence") or "")[:160],
+                      "commercial": c["commercial"] if c.get("commercial") in LIC_STATES else "inconnue", "condition": str(c.get("condition") or "")[:240]})
+    owner = raw.get("declarations_de")
+    return {"alternatives": raw.get("alternatives") is True, "dynamique": raw.get("dynamique") is True, "composants": comps[:40],
+            "declarations_de": owner if isinstance(owner, str) and MODULE_ID_RE.fullmatch(owner) else "", "note": str(raw.get("note") or "")[:400]}
+
+
+def _lic_declared(data, module_id, decl):
+    """Ce que l'utilisateur a déclaré lui-même (modèles à lui) pour ce module (ou pour le module dont il partage les déclarations)."""
+    owner = (decl or {}).get("declarations_de") or module_id
+    return data["declare"].get(owner, {})
+
+
+def _lic_mode(decl, states):
+    """« oui » (accepte), « non » (ne peut pas), « choix » (case à cocher) ou « inconnue » (non déclaré / non vérifié)."""
+    if decl is None:
+        return "inconnue"
+    usable = [s in LIC_USABLE for s in states]
+    if decl["alternatives"]:
+        if decl["dynamique"]:
+            return "choix"
+        if not states or all(usable):
+            return "oui"
+        if any(usable):
+            return "choix"
+        return "non" if all(s == "non" for s in states) else "inconnue"
+    if decl["dynamique"] and not states:
+        return "choix"
+    if not states:
+        return "oui"
+    if any(s == "non" for s in states):
+        return "non"
+    if any(s == "inconnue" for s in states):
+        return "inconnue"
+    return "oui"
+
+
+def _lic_info(entry, data=None):
+    """Tout ce qu'il faut savoir de la licence commerciale d'un module : mode, case cochée ou non, composants avec leur état réel."""
+    data = data if data is not None else _lic_read()
+    mid = entry["id"]
+    decl = _lic_declaration(entry.get("mod"))
+    declared = _lic_declared(data, mid, decl)
+    comps = []
+    for c in (decl or {"composants": []})["composants"]:
+        state = declared.get(c["id"]) if declared.get(c["id"]) in LIC_STATES else c["commercial"]
+        comps.append(dict(c, etat=state, mot=_LIC_WORDS[state], declare=c["id"] in declared))
+    mode = _lic_mode(decl, [c["etat"] for c in comps])
+    commercial = mode == "choix" and data["modules"].get(mid) is True
+    conditions = any(c["etat"] == "condition" for c in comps)
+    if mode == "oui":
+        text = "Accepte les licences commerciales" + (" (sous conditions)" if conditions else "")
+    elif mode == "non":
+        text = "Ne peut pas être utilisé sous licence commerciale"
+    elif mode == "choix":
+        text = "Licence commerciale " + ("cochée : seuls les choix qui l'autorisent servent" if commercial else "décochée : tous les choix sont disponibles (usage non commercial)")
+    else:
+        text = "Licence commerciale : non vérifiée" if decl is not None else "Licence commerciale : non déclarée par ce module"
+    own = {k: v for k, v in declared.items() if k not in {c["id"] for c in comps}}
+    return {"id": mid, "name": entry.get("name") or mid, "mode": mode, "commercial": commercial, "texte": text, "composants": comps,
+            "declares": own, "dynamique": bool(decl and decl["dynamique"]), "note": (decl or {}).get("note", "")}
+
+
+def _lic_commercial(module_id):
+    """La case « licence commerciale » de ce module est-elle cochée (et le module a-t-il vraiment un choix à restreindre) ? Jamais d'exception."""
+    try:
+        data = _lic_read()
+        if data["modules"].get(module_id) is not True:
+            return False
+        entry = _lic_entry(module_id)
+        return bool(entry) and _lic_info(entry, data)["mode"] == "choix"
+    except Exception:
+        return False
+
+
+def _lic_choice_state(module_id, choice_id, default="inconnue"):
+    """État d'UN choix (moteur, modèle) : ce que l'utilisateur a déclaré, sinon ce que le module déclare, sinon `default` (jamais « oui » par défaut)."""
+    try:
+        entry = _lic_entry(module_id)
+        decl = _lic_declaration(entry.get("mod")) if entry else None
+        state = _lic_declared(_lic_read(), module_id, decl).get(choice_id)
+        if state in LIC_STATES:
+            return state
+        for c in (decl or {"composants": []})["composants"]:
+            if c["id"] == choice_id:
+                return c["commercial"]
+    except Exception:
+        pass
+    return default if default in LIC_STATES else "inconnue"
+
+
+def _lic_allows(module_id, choice_id, default="inconnue"):
+    """Ce choix peut-il servir maintenant ? Oui si la case est décochée ; sinon seulement si sa licence autorise l'usage commercial."""
+    return (not _lic_commercial(module_id)) or _lic_choice_state(module_id, choice_id, default) in LIC_USABLE
+
+
+def licences_public():
+    """GET /api/licences : l'état de la règle 11 pour chaque module (lisible par la page, le chat et Claude)."""
+    with _MODULES_LOCK:
+        entries = list(_MODULES.values())
+    data = _lic_read()
+    rows = [_lic_info(e, data) for e in entries]
+    rows.sort(key=lambda r: "".join(ch for ch in unicodedata.normalize("NFKD", str(r["name"]).casefold()) if not unicodedata.combining(ch)))
+    return {"modules": rows, "modele_langage": _lic_llm(), "etats": list(LIC_STATES), "fichier": str(LICENCES_PATH.name)}
+
+
+def _lic_journal(module_id, text):
+    try:
+        _module_ctx_journal(module_id, "Licence commerciale", "action", text)
+    except Exception:
+        pass
+
+
+def licences_api(body):
+    """POST /api/licences : {"module", "commercial": bool} (la case) | {"tous": bool} (toutes les cases qui existent) |
+    {"module", "choix", "declare": "oui"|"condition"|"non"|"inconnue"|"defaut"} (l'utilisateur déclare la licence d'un de SES modèles).
+    Renvoie (code, dict)."""
+    if not isinstance(body, dict):
+        return 400, {"error": "Demande invalide."}
+    data = _lic_read()
+    with _MODULES_LOCK:
+        entries = {e["id"]: e for e in _MODULES.values()}
+    changed = []
+    if isinstance(body.get("tous"), bool):
+        for mid, entry in entries.items():
+            if _lic_info(entry, data)["mode"] != "choix":
+                continue
+            if body["tous"]:
+                data["modules"][mid] = True
+            else:
+                data["modules"].pop(mid, None)
+            changed.append(mid)
+    else:
+        mid = body.get("module")
+        if not isinstance(mid, str) or mid not in entries:
+            return 404, {"error": "Module inconnu."}
+        info = _lic_info(entries[mid], data)
+        if isinstance(body.get("commercial"), bool):
+            if info["mode"] == "non":
+                return 409, {"error": entries[mid]["name"] + " ne peut pas être utilisé sous licence commerciale : il n'y a rien à cocher."}
+            if info["mode"] == "oui":
+                return 409, {"error": entries[mid]["name"] + " accepte déjà les licences commerciales : il n'y a rien à cocher."}
+            if info["mode"] != "choix":
+                return 409, {"error": entries[mid]["name"] + " n'a pas déclaré sa licence : je ne peux pas dire s'il accepte l'usage commercial."}
+            if body["commercial"]:
+                data["modules"][mid] = True
+            else:
+                data["modules"].pop(mid, None)
+            changed.append(mid)
+        elif isinstance(body.get("choix"), str) and body.get("declare") in LIC_STATES + ("defaut",):
+            choice = body["choix"]
+            if not _LIC_ID_RE.fullmatch(choice):
+                return 400, {"error": "Nom de choix invalide."}
+            owner = _lic_declaration(entries[mid].get("mod")) or {}
+            owner_id = owner.get("declarations_de") or mid
+            rows = dict(data["declare"].get(owner_id, {}))
+            if body["declare"] == "defaut":
+                rows.pop(choice, None)
+            else:
+                rows[choice] = body["declare"]
+            if rows:
+                data["declare"][owner_id] = rows
+            else:
+                data["declare"].pop(owner_id, None)
+            changed.append(mid)
+        else:
+            return 400, {"error": "Demande invalide."}
+    try:
+        _lic_write(data)
+    except OSError as exc:
+        return 500, {"error": "Enregistrement impossible : " + (exc.strerror or exc.__class__.__name__)}
+    for mid in changed:
+        info = _lic_info(entries[mid], data) if mid in entries else None
+        if info:
+            _lic_journal(mid, info["texte"])
+    return 200, dict(licences_public(), ok=True, changed=changed)
+
+
+# --- par le chat (règle 10) : « active la licence commerciale du Studio photo », « décoche-la partout », « quelles licences commerciales ? »,
+#     « déclare le modèle realvis commercial ».
+_LIC_TOPIC = re.compile(r"\blicences? (?:non )?commerciale?s?\b|\busages? (?:non |pas )?commercial\w*")
+_LIC_ASK = re.compile(r"\bquel(?:le)?s?\b|\best ce\b|\betat\b|\bsavoir\b|\bliste\b|\bmontre\b|\baffiche\b|\bdis moi\b|\bou en est\b|\bcombien\b|\bverifie\b|\bresume\b")
+_LIC_OFF = re.compile(r"\bdesactiv\w*|\bdecoch\w*|\benlev\w*|\bretir\w*|\bsupprim\w*|\bcoupe\w*|\betein\w*|\barret\w*|\bannul\w*|\b(?:ne|n) \w+ plus\b|\bsans licence|\bnon commercial|\bpas commercial")
+_LIC_ON = re.compile(r"\bactiv\w*|\bcoche\w*|\bmets?\b|\bmettre\b|\bpasse\w*|\bautoris\w*|\ballum\w*|\bveux\b|\bvoudrais\b|\bbesoin\b|\butilis\w*|\bbascule\w*|\bpropose\w*|\bfais\b|\bfaire\b")
+_LIC_ALL = re.compile(r"\bpartout\b|\btous les (?:modules|studios|ateliers)\b|\btoutes? les? (?:modules|studios|ateliers)\b|\bchaque module\b|\bdans tout jarvis\b")
+_LIC_ALIASES = (("studio_retouche", r"\bretouch\w*"), ("studio_vocal", r"\bvoix\b|\bvocal\w*|\bxtts\b|\bchatterbox\b|\blecture a voix\b"),
+                ("studio_photo", r"\bphotos?\b|\bimages?\b|\bsdxl\b"), ("atelier_code", r"\bcode\b|\bprogramm\w*"))
+_LIC_DECLARE = re.compile(r"\bdeclare\w*|\bconsidere\w*|\bnote que\b|\bsache que\b")
+
+
+def _lic_targets(folded, entries):
+    """Les modules visés par une phrase : par leur nom (« studio photo »), sinon par un mot clé (« la voix », « la retouche »)."""
+    named = [e["id"] for e in entries if _v810_fold(e.get("name") or "") and _v810_fold(e["name"]) in folded]
+    if named:
+        return named
+    ids = {e["id"] for e in entries}
+    for mid, pattern in _LIC_ALIASES:
+        if mid in ids and re.search(pattern, folded):
+            return [mid]
+    return []
+
+
+def _lic_after_text(info):
+    ok = [c["nom"] for c in info["composants"] if c["etat"] in LIC_USABLE]
+    aside = [c["nom"] for c in info["composants"] if c["etat"] not in LIC_USABLE]
+    parts = []
+    if ok:
+        parts.append("Servent : " + ", ".join(ok) + ".")
+    if aside:
+        parts.append("Mis de côté : " + ", ".join(aside) + ".")
+    if info["dynamique"]:
+        parts.append("Tes propres modèles : seulement ceux dont tu as déclaré la licence commerciale (dis « déclare le modèle … commercial »).")
+    return " ".join(parts)
+
+
+def _licence_chat(message):
+    """Commande par le chat de la règle 11. Retourne la réponse, ou None si la phrase n'est pas pour ça."""
+    folded = _v810_fold(message)
+    if not folded or len(folded) > 260:
+        return None
+    is_decl = bool(_LIC_DECLARE.search(folded) and re.search(r"\bmodeles?\b|\bcheckpoints?\b", folded) and re.search(r"\bcommercial|\binconnue?\b", folded))
+    if not (is_decl or _LIC_TOPIC.search(folded)):
+        return None
+    if not is_decl and re.search(r"\b(?:moteur|chatterbox|xtts)\b", folded) and not re.search(r"\blicences? commerciale?s?\b", folded):
+        return None                                                     # « passe la voix sur le moteur commercial » : c'est le choix du moteur, pas la case
+    with _MODULES_LOCK:
+        entries = [e for e in _MODULES.values() if e.get("mod") is not None]
+    data = _lic_read()
+    infos = {e["id"]: _lic_info(e, data) for e in entries}
+    targets = _lic_targets(folded, entries)
+    declare = None
+    if is_decl:
+        declare = "non" if re.search(r"\bnon commercial|\bpas commercial|\binterdit|\bpas (?:de )?licence commerciale", folded) else (
+            "oui" if re.search(r"\bcommercial", folded) else ("inconnue" if re.search(r"\binconnue?\b", folded) else None))
+    if declare:
+        for mid in (targets or [e["id"] for e in entries]):
+            fn = getattr(_lic_entry(mid).get("mod"), "licence_choix_noms", None)
+            try:
+                names = fn() if callable(fn) else {}
+            except Exception:
+                names = {}
+            hits = [(cid, label) for cid, label in names.items() if _v810_fold(label) and _v810_fold(label) in folded]
+            if len(hits) == 1:
+                code, payload = licences_api({"module": mid, "choix": hits[0][0], "declare": declare})
+                if code != 200:
+                    return payload.get("error") or "Je n'ai pas pu enregistrer cette déclaration."
+                now = _lic_choice_state(mid, hits[0][0])
+                if now != declare:
+                    return "NON vérifié : la licence du modèle « " + hits[0][1] + " » n'est pas celle que tu as demandée après l'enregistrement."
+                return ("✔ Noté : « " + hits[0][1] + " » est déclaré " + _LIC_WORDS[declare] + ". C'est TA déclaration (je ne l'ai pas vérifiée) : "
+                        "en mode licence commerciale, ce modèle " + ("pourra servir." if declare in LIC_USABLE else "reste écarté."))
+            if len(hits) > 1:
+                return "Plusieurs modèles correspondent (" + ", ".join(h[1] for h in hits[:5]) + ") : précise lequel."
+        return "Je ne trouve pas ce modèle dans les modules qui en ont. Dis le nom du modèle comme dans la liste du Studio photo."
+    asked = bool(_LIC_ASK.search(folded))
+    off = bool(_LIC_OFF.search(folded))
+    on = bool(_LIC_ON.search(folded)) and not off
+    if not re.search(r"\blicences? commerciale?s?\b", folded) and not (on or off):
+        return None
+    if asked or not (on or off):
+        rows = [infos[t] for t in targets if t in infos] if targets else sorted(infos.values(), key=lambda r: str(r["name"]).lower())
+        if not rows:
+            return "Aucun module n'est chargé."
+        lines = []
+        for r in rows:
+            mark = {"oui": "✅", "non": "⛔", "inconnue": "❔"}.get(r["mode"], "☑" if r["commercial"] else "☐")
+            lines.append(mark + " " + r["name"] + " : " + r["texte"])
+        return "Licence commerciale, module par module :\n" + "\n".join(lines)
+    if _LIC_ALL.search(folded) and not targets:
+        code, payload = licences_api({"tous": bool(on)})
+        if code != 200:
+            return payload.get("error") or "Je n'ai pas pu changer les cases."
+        done = [i for i in payload["changed"]]
+        wrong = [i for i in done if _lic_commercial(i) != bool(on)]
+        if wrong:
+            return "NON vérifié : certaines cases ne sont pas dans l'état demandé (" + ", ".join(wrong) + ")."
+        names = ", ".join(str(infos[i]["name"]) for i in done) or "aucun module"
+        return ("✔ Licence commerciale " + ("cochée" if on else "décochée") + " partout où il y a un choix : " + names + ". "
+                + ("Seuls les moteurs et modèles qui autorisent l'usage commercial servent." if on else "Tous les moteurs sont de nouveau disponibles."))
+    if len(targets) != 1:
+        choices = [str(i["name"]) for i in infos.values() if i["mode"] == "choix"]
+        return ("Pour quel module ? " + (", ".join(choices) if choices else "aucun module n'a de case à cocher") +
+                ". Tu peux aussi dire « partout ».")
+    mid = targets[0]
+    info = infos[mid]
+    if info["mode"] != "choix":
+        return str(info["name"]) + " : " + info["texte"] + ". Il n'y a rien à " + ("cocher" if on else "décocher") + "."
+    if info["commercial"] == bool(on):
+        return str(info["name"]) + " : la licence commerciale est déjà " + ("cochée" if on else "décochée") + "."
+    code, payload = licences_api({"module": mid, "commercial": bool(on)})
+    if code != 200:
+        return payload.get("error") or "Je n'ai pas pu changer la case."
+    if _lic_commercial(mid) != bool(on):
+        return "NON vérifié : la case n'est pas dans l'état demandé après l'enregistrement. Rien n'est garanti."
+    after = next(r for r in payload["modules"] if r["id"] == mid)
+    return ("✔ Licence commerciale " + ("cochée" if on else "décochée") + " pour " + str(after["name"]) + ". "
+            + (_lic_after_text(after) if on else "Tous ses moteurs et modèles sont de nouveau disponibles (usage non commercial)."))
+
+
 def _module_ctx_for(module_id):
     return _types.SimpleNamespace(last_reply=_last_assistant_text,
         jarvis_version=VERSION, root=ROOT, modules_dir=MODULES_DIR, module_id=module_id,
@@ -13413,7 +13823,10 @@ def _module_ctx_for(module_id):
         open_place=lambda label: _v873_open_place(label),                  # V8.73 : un dossier personnel (« documents », « images »…) s'ouvre directement, à son vrai emplacement
         open_folder=lambda path: _folder_open(path), file_log=lambda event, path, detail="": _file_log(event, path, detail),      # V8.71 : ouvrir un dossier (fenêtre vérifiée) et journaliser (module « carte »)
         ollama_url=lambda: OLLAMA_URL,                                      # V8.77 : adresse d'Ollama (le module Documents y envoie les images au modèle de vision)
-        queue_pending=lambda: queue_has_pending(module_id))                # V8.72 : une tâche de CE module attend-elle dans la liste d'attente (pas encore lancée) ?
+        queue_pending=lambda: queue_has_pending(module_id),                # V8.72 : une tâche de CE module attend-elle dans la liste d'attente (pas encore lancée) ?
+        licence_commerciale=lambda: _lic_commercial(module_id),            # V8.80 (règle 11) : la case « licence commerciale » de CE module est-elle cochée ?
+        licence_choix=lambda choice_id, defaut="inconnue": _lic_choice_state(module_id, choice_id, defaut),   # état d'UN moteur / modèle : oui | condition | non | inconnue
+        licence_permet=lambda choice_id, defaut="inconnue": _lic_allows(module_id, choice_id, defaut))      # ce choix peut-il servir maintenant (case décochée, ou licence qui l'autorise) ?
 
 
 def _v873_open_place(label):
@@ -13676,6 +14089,7 @@ def modules_cards():
     favs = _modules_favoris_read()
     with _MODULES_LOCK:
         entries = list(_MODULES.values())
+    lic_data = _lic_read()
     cards = []
     for e in entries:
         mod = e.get("mod")
@@ -13690,7 +14104,8 @@ def modules_cards():
         description = asked if isinstance(asked, str) and asked.strip() else _MODULE_DESCRIPTIONS.get(e["id"], "")
         state = "erreur" if mod is None else ("repli" if e.get("state") == "repli" else ("occupe" if busy else "ok"))
         cards.append({"id": e["id"], "name": e["name"], "icon": e["icon"], "version": e["version"], "state": state, "description": description[:240],
-                      "error": e.get("error") or "", "available": mod is not None, "favori": favs is None or e["id"] in favs})
+                      "error": e.get("error") or "", "available": mod is not None, "favori": favs is None or e["id"] in favs,
+                      "licence": {k: _lic_info(e, lic_data)[k] for k in ("mode", "commercial", "texte")}})
     cards.sort(key=lambda c: "".join(ch for ch in unicodedata.normalize("NFKD", c["name"].casefold()) if not unicodedata.combining(ch)))     # « Écran » se range avec les E
     return {"modules": cards, "choice_made": favs is not None}
 
@@ -13749,7 +14164,8 @@ def _modules_page_fragments():
         modals.append(
             f'<div id="mod_modal_{mid}" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mod_title_{mid}">\n'
             f' <div class="modal-panel">\n'
-            f'  <div class="modal-head"><h2 id="mod_title_{mid}">{heading} <span class="ver-badge" title="{tip}">{_html_escape(_module_badge(e))}</span></h2>'
+            f'  <div class="modal-head"><div class="modal-title-wrap"><h2 id="mod_title_{mid}">{heading} <span class="ver-badge" title="{tip}">{_html_escape(_module_badge(e))}</span></h2>'
+            f'<span class="lic-slot" data-lic="{mid}"></span></div>'
             f'<div style="display:flex;gap:8px"><button class="iconbtn" type="button" data-modreload="{mid}" title="Recharger ce module sans redémarrer Jarvis">↻ Recharger</button>'
             f'<button class="iconbtn" type="button" data-modclose="{mid}">✕ Fermer</button></div></div>\n'
             f'  <div id="mod_notice_{mid}" class="panel-status"></div>\n'
@@ -14782,6 +15198,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"modules": modules_public()})
         elif path == "/api/modules/favoris":
             self._send(200, modules_cards())
+        elif path == "/api/licences":
+            self._send(200, licences_public())
         elif path == "/api/queue":
             self._send(200, queue_snapshot())
         elif path == "/api/jobs":
@@ -14882,6 +15300,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except (ValueError, OverflowError):
             self._send(400, {"error": "Taille de requête invalide."})
+            return
+        if path == "/api/licences":
+            raw = self.rfile.read(length) if 0 < length <= 4_000 else b""
+            try:
+                data = json.loads(raw.decode("utf-8")) if raw else {}
+            except (ValueError, UnicodeDecodeError):
+                data = None
+            if not isinstance(data, dict):
+                self._send(400, {"error": "Corps JSON invalide."})
+                return
+            code, payload = licences_api(data)
+            self._send(code, payload)
             return
         if path == "/api/modules/favoris":
             raw = self.rfile.read(length) if 0 < length <= 20_000 else b""

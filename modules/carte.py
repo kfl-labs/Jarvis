@@ -34,8 +34,10 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "carte", "name": "Carte", "icon": "🗺️", "version": "0.3.1", "title": "Carte de l'ordinateur — retrouver un dossier, doublons",
+MODULE = {"id": "carte", "name": "Carte", "icon": "🗺️", "version": "0.3.2", "title": "Carte de l'ordinateur — retrouver un dossier, doublons",
           "chat_first": r"\b(?:cartograph\w*|ma carte|la carte|mes disques|tous les disques|doublons?|en double|dossiers? (?:images?|photos?)|(?:ou est|ou sont|ou se trouve) (?:mon|ma|mes|le|la|les) dossier)\b"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [], "note": "Aucun modèle d'IA : ce module lit les disques (lecture seule) et compare des fichiers."}
 
 PENDING_TTL = 600
 PENDING_MSGS = 3

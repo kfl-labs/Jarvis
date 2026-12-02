@@ -22,8 +22,10 @@ import time
 import unicodedata
 import uuid
 
-MODULE = {"id": "fichiers", "name": "Fichiers", "icon": "📁", "version": "0.3.1", "title": "Fichiers — ranger, vérifier, annuler",
+MODULE = {"id": "fichiers", "name": "Fichiers", "icon": "📁", "version": "0.3.2", "title": "Fichiers — ranger, vérifier, annuler",
           "chat_first": r"^(?:oui|ouais|ok|okay|non|annule|d accord|vas y|confirme|go)\b|\b(?:range|rangez|ranger|trie|triez|classe|classez|organise|organisez)\b.*\b(?:dossier|telechargements?|downloads|bureau|desktop|documents|images|photos|videos|musique)\b|\b(?:renomme|renommez|renommer|numerote|numeroter)\b|\bajoute la date\b|\bmets la date\b|\b(?:mets|mettre|passe|passer|convertis)\b.{0,40}\bminuscules?\b|\b(?:remplace|remplacer|enleve|supprime) les espaces\b|\bcomme d habitude\b|\brangement habituel\b|\bretiens .{0,40}\brangement\b|\bdernier rangement de (?:mes )?(?:fichiers|dossier)|^(?:peux tu |tu peux |pouvez vous )?(?:annule|annuler|defais|defaire|remets|remettre|revenir|reviens)\b.{0,40}\b(?:tri|rangement|renommage|commande|action|comme avant|tout|ca|derniere)\b|\b(?:journal|historique) (?:des|de mes) fichiers|\bqu as tu fait (?:sur|dans) mes fichiers"}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [], "note": "Aucun modèle d'IA : ce module range, renomme et vérifie des fichiers avec un plan, une confirmation et une annulation."}
 
 PENDING_TTL = 300
 MAX_FILES = 2000

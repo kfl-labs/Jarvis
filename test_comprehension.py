@@ -2335,7 +2335,7 @@ class V829(unittest.TestCase):
     def test_page_and_button(self):
         page = self.req("GET", "/")[1].decode()
         self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal — XTTS et Chatterbox, clonage sur demande", page)
-        self.assertIn("Module · V1.8.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
+        self.assertIn("Module · V1.9.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
 
     def test_core_page_has_no_dangling_references(self):
         import re as _re
@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -3989,7 +3989,7 @@ class V825Photo(unittest.TestCase):
             self.assertIn(needle, html)
         for needle in ("💾 Sauvegarder", "⬇ Télécharger", "/save", "/prepare"):
             self.assertIn(needle, js)
-        self.assertEqual(self.m.MODULE["version"], "2.3.1")
+        self.assertEqual(self.m.MODULE["version"], "2.4.0")
         self.assertIn("window.JarvisDictation", js)
 
     def test_loads_through_real_loader(self):
@@ -4165,13 +4165,13 @@ class V832(unittest.TestCase):
 
     # ---- module et page
     def test_identite_et_self_test(self):
-        self.assertEqual(self.R.MODULE["id"], "studio_retouche"); self.assertEqual(self.R.MODULE["version"], "1.3.2")
+        self.assertEqual(self.R.MODULE["id"], "studio_retouche"); self.assertEqual(self.R.MODULE["version"], "1.4.0")
         self.R.self_test()
-        e = J._MODULES["studio_retouche"]; self.assertEqual((e["state"], e["version"]), ("ok", "1.3.2"))
+        e = J._MODULES["studio_retouche"]; self.assertEqual((e["state"], e["version"]), ("ok", "1.4.0"))
 
     def test_page_et_bouton(self):
         page = J.render_page()
-        self.assertIn("🎨 Studio Retouche photo", page); self.assertIn('id="rtGenerate"', page); self.assertIn("Module · V1.3.2", page)
+        self.assertIn("🎨 Studio Retouche photo", page); self.assertIn('id="rtGenerate"', page); self.assertIn("Module · V1.4.0", page)
 
     def test_aucune_reference_orpheline(self):
         import re
@@ -4193,7 +4193,7 @@ class V832(unittest.TestCase):
 
     def test_titre_studio_photo_renomme(self):
         ph = _photo_module()
-        self.assertEqual(ph.MODULE["name"], "Studio photo génération IA"); self.assertEqual(ph.MODULE["version"], "2.3.1")
+        self.assertEqual(ph.MODULE["name"], "Studio photo génération IA"); self.assertEqual(ph.MODULE["version"], "2.4.0")
 
     # ---- validation
     def test_validation_refus(self):
@@ -4538,7 +4538,7 @@ class V834(unittest.TestCase):
         cls.html, cls.js = cls.R.body_html(), cls.R.script_js()
 
     def test_version(self):
-        self.assertEqual(self.R.MODULE["version"], "1.3.2")
+        self.assertEqual(self.R.MODULE["version"], "1.4.0")
 
     def test_zoom_sur_les_deux_images(self):
         for i in ("rtZoomIn", "rtZoomOut", "rtZoomFit", "rtZoomVal", "rtSrcZoomIn", "rtSrcZoomOut", "rtSrcZoomFit", "rtSrcZoomVal", "rtHand", "rtSrcHand"):
@@ -5310,7 +5310,7 @@ class V0872PhotoResultatDansLeChat(unittest.TestCase):
         jid, outs = self.job("done"); self.m._QCUR[0] = jid
         r = self.m.queue_result(self.ctx, {"titre": "x"}); self.assertIn("[[image:", r); self.assertIn("effacées à la fermeture", r)
         self.m._JOBS[jid]["state"] = "running"; self.assertIsNone(self.m.queue_result(self.ctx, {"titre": "x"}))
-        self.assertEqual(self.m.MODULE["version"], "2.3.1")
+        self.assertEqual(self.m.MODULE["version"], "2.4.0")
 
 
 class V0872TachesEnCoursModules(unittest.TestCase):
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -12430,7 +12430,7 @@ class V0200Mails(_MailsBase):
         for banned in ("expunge", "permanent"):
             self.assertNotIn(banned, src, banned)
         self.assertNotIn("send", self.MM.SCOPES["google"].lower()); self.assertNotIn("send", self.MM.SCOPES["microsoft"].lower())
-        self.assertEqual(self.MM.MODULE["version"], "0.9.3")
+        self.assertEqual(self.MM.MODULE["version"], "0.9.4")
 
 
 class V0200MailsPage(V0100MailsPage):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -15241,7 +15241,7 @@ class V0400EcranRechercheWindows(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.4")
+            self.assertEqual(mod.MODULE["version"], "0.9.5")
             mod._WS_HOOK[0] = self.E._WS_HOOK[0]
             mod._PENDING.clear(); mod._WS_LAST.clear()
             J._v818_record = lambda *a, **k: None
@@ -15511,7 +15511,7 @@ class V0500EcranEnchainements(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.4")
+            self.assertEqual(mod.MODULE["version"], "0.9.5")
             D = _FakeDesktop(mod); mod._RUN_HOOK[0] = D.uia; mod._WS_HOOK[0] = D.ws; mod._CHAIN_SYNC[0] = True; mod.WAIT_STEP = 0.0
             mod._PENDING.clear(); mod._CHAIN_RUN.clear(); mod._CHAIN_STOP.clear()
             J._v818_record = lambda *a, **k: None
@@ -15704,7 +15704,7 @@ class V0510EcranFenetres(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.4")
+            self.assertEqual(mod.MODULE["version"], "0.9.5")
             mod._RUN_HOOK[0] = self.D.uia; mod._WS_HOOK[0] = self.D.ws; mod._CHAIN_SYNC[0] = True; mod.WAIT_STEP = 0.0
             calls = []
             mod._WM_HOOK[0] = lambda a, t: calls.append((a, t)) or {"ok": True, "action": a, "state": "normale", "verified": True, "rect": "0,0,960,1040", "work": "0,0,1920,1040"}
@@ -15965,7 +15965,7 @@ class V0600EcranReglages(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.4")
+            self.assertEqual(mod.MODULE["version"], "0.9.5")
             mod._SET_HOOK[0] = self.E._SET_HOOK[0]
             J._v818_record = lambda *a, **k: None
             cid = 4701
@@ -16092,7 +16092,7 @@ class V0700EcranBarreDesTaches(unittest.TestCase):
                 mod = J._module_load_file(p, p.stem)
                 J._MODULES[p.stem] = {"id": p.stem, "state": "ok", "mod": mod}
             mod = J._MODULES["ecran"]["mod"]
-            self.assertEqual(mod.MODULE["version"], "0.9.4")
+            self.assertEqual(mod.MODULE["version"], "0.9.5")
             mod._TB_HOOK[0] = self.E._TB_HOOK[0]
             J._v818_record = lambda *a, **k: None
             cid = 4801
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.79.0"); self.assertEqual(self.E.MODULE["version"], "0.9.4")
+        self.assertEqual(J.VERSION, "8.80.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -17186,7 +17186,7 @@ class V08660RoutageEtPages(unittest.TestCase):
     # ---- routage du chat
     def test_01_les_modules_sont_charges(self):
         self.assertEqual({k: v["state"] for k, v in J._MODULES.items()}, {"ecran": "ok", "fichiers": "ok", "atelier_coupe": "ok", "studio_audio": "ok", "studio_vocal": "ok"})
-        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.3", "studio_audio": "1.5.3", "studio_vocal": "1.8.0"})
+        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.4", "studio_audio": "1.5.4", "studio_vocal": "1.9.0"})
 
     def test_02_chaque_phrase_va_au_bon_module(self):
         A = self.A
@@ -17253,7 +17253,7 @@ class V08660RoutageEtPages(unittest.TestCase):
             self.assertTrue(page.is_visible('[data-mod="%s"]' % mid), mid)
         page.click("#modulesPanelButton"); page.wait_for_selector("#modulesGrid .voice-item")
         self.assertEqual(page.eval_on_selector_all("#modulesGrid [data-card]", "els=>els.map(e=>e.getAttribute('data-card'))"), ["atelier_coupe", "ecran", "fichiers", "studio_audio", "studio_vocal"])
-        self.assertIn("V1.5.3 · ● Prêt", page.inner_text('[data-card="studio_audio"]'))
+        self.assertIn("V1.5.4 · ● Prêt", page.inner_text('[data-card="studio_audio"]'))
         page.fill("#modulesSearch", "silences"); self.assertEqual(page.eval_on_selector_all("#modulesGrid [data-card]", "els=>els.map(e=>e.getAttribute('data-card'))"), ["atelier_coupe"])
         page.fill("#modulesSearch", "zzzz"); self.assertIn("Aucun module ne correspond", page.inner_text("#modulesGrid"))
         page.fill("#modulesSearch", "")
@@ -19203,7 +19203,7 @@ class V0870RetoursDu21Midi(unittest.TestCase):
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: d)["language"], "auto")
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: {"language": "fr"}.get(k, d))["language"], "fr", "le choix explicite reste possible")
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: {"language": ""}.get(k, d))["language"], "auto")
-        self.assertEqual(A.MODULE["version"], "1.5.3")
+        self.assertEqual(A.MODULE["version"], "1.5.4")
         html = A.PAGE if hasattr(A, "PAGE") else open(A.__file__, encoding="utf-8").read()
         self.assertRegex(html, r'<select id="audioTrLang"><option value="auto" selected>')
         for lang in ("fr", "en", "es", "de", "it", "pt", "nl"):
@@ -20722,7 +20722,7 @@ class V0871Carte(unittest.TestCase):
 
     def test_71_le_module_est_accepte_par_le_chargeur_et_son_auto_test_passe(self):
         entry = J._module_install("carte", self.CARTE)
-        self.assertEqual(entry["state"], "ok", entry["error"]); self.assertEqual(entry["version"], "0.3.1"); self.assertEqual(entry["icon"], "🗺️")
+        self.assertEqual(entry["state"], "ok", entry["error"]); self.assertEqual(entry["version"], "0.3.2"); self.assertEqual(entry["icon"], "🗺️")
 
     # ---------------------------------------------------------------- 8b. Carte 0.2.0 : réponses vérifiées, disque de jeux, groupes de doublons, une copie à la Corbeille
     def games_drive(self):
@@ -22509,7 +22509,7 @@ class V0873AtelierSansLimiteDeTemps(unittest.TestCase):
         source = pathlib.Path(os.path.join(HERE, "modules", "atelier_code.py")).read_text(encoding="utf-8")
         self.assertNotIn("indique l\\'échéance en minutes", source); self.assertNotIn("obligatoire pour « Créer et lancer »", source)
         self.assertIn("vide = aucune limite de temps", source); self.assertIn("Échéance (facultative)", source)
-        self.assertEqual(self.A.MODULE["version"], "1.7.0")
+        self.assertEqual(self.A.MODULE["version"], "1.8.0")
 
 
 class V0874PremierDemarrage(unittest.TestCase):
@@ -23216,7 +23216,7 @@ class V08750CarnetServeur(unittest.TestCase):
         self.assertEqual((code, payload["removed"], [e["mot"] for e in payload["entries"]]), (200, True, ["Alpha"]))
 
     def test_04_version_du_module(self):
-        self.assertEqual(self.V.MODULE["version"], "1.8.0")
+        self.assertEqual(self.V.MODULE["version"], "1.9.0")
 
 
 class V08750CarnetOnglet(unittest.TestCase):
@@ -23256,7 +23256,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -24024,7 +24024,7 @@ class V08770VisionModule(unittest.TestCase):
             self.assertTrue(first.search(phrase), phrase)
         for phrase in ("ouvre le navigateur", "lis mon dernier mail", "range mes telechargements"):
             self.assertIsNone(first.search(phrase), phrase)
-        self.assertEqual(self.D.MODULE["version"], "0.2.0"); self.D.self_test()
+        self.assertEqual(self.D.MODULE["version"], "0.3.0"); self.D.self_test()
 
 
 class V08770CoeurVision(unittest.TestCase):
@@ -24921,4 +24921,574 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.79.0")
+        self.assertEqual(J.VERSION, "8.80.0")
+
+
+# =====================================================================================================================================
+# V8.80.0 — RÈGLE FONDAMENTALE 11 : « licence commerciale » dans chaque module (badge en gros à côté du titre, case s'il y a plusieurs choix,
+# déclaration MODULE["licence"], commande par le chat, /api/licences). Aucun vrai modèle ici : modèles factices ; l'affichage dans le vrai
+# navigateur de Kevin et les vrais moteurs sur Windows sont à essayer.
+# =====================================================================================================================================
+_MODULES_DIR_REAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules")
+_ALL_MODULE_IDS = sorted(f[:-3] for f in os.listdir(_MODULES_DIR_REAL) if f.endswith(".py") and not f.startswith("_"))
+_LIC_EXPECTED_MODE = {"assistant_windows": "oui", "atelier_coupe": "oui", "carte": "oui", "ecran": "oui", "fichiers": "oui", "mails": "oui", "navigateur": "oui",
+                      "studio_audio": "oui", "documents": "choix", "atelier_code": "choix", "studio_vocal": "choix", "studio_photo": "choix", "studio_retouche": "choix"}
+
+
+class V08800Base(unittest.TestCase):
+    """Charge de vrais modules (copies isolées) dans le cœur, avec un fichier de licences temporaire et un vrai petit serveur."""
+    IDS = ()
+
+    def setUp(self):
+        import tempfile, threading, http.server
+        self.tmp = pathlib.Path(tempfile.mkdtemp()); mods = pathlib.Path(tempfile.mkdtemp())
+        for mid in (self.IDS or _ALL_MODULE_IDS):
+            copy_isolated(os.path.join(_MODULES_DIR_REAL, mid + ".py"), mods / (mid + ".py"))
+        self.saved = (J.MODULES_DIR, J.Handler.log_message, J.LICENCES_PATH)
+        J.MODULES_DIR = mods; J.Handler.log_message = lambda self, *a, **k: None
+        J.LICENCES_PATH = self.tmp / "jarvis_licences.json"
+        J._MODULES.clear()
+        J.modules_load_all()
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.cleanup)
+
+    def cleanup(self):
+        self.server.shutdown(); self.server.server_close()
+        J.MODULES_DIR, J.Handler.log_message, J.LICENCES_PATH = self.saved
+        J._MODULES.clear()
+
+    def req(self, method, path, obj=None, token=True):
+        import http.client
+        h = {"Host": "127.0.0.1:%d" % J.PORT}
+        if token: h["X-Jarvis-Token"] = J.SESSION_TOKEN
+        body = None
+        if obj is not None:
+            body = json.dumps(obj).encode(); h["Content-Type"] = "application/json"
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        try:
+            c.request(method, path, body=body, headers=h); r = c.getresponse(); data = r.read()
+        finally:
+            c.close()
+        try:
+            return r.status, json.loads(data.decode("utf-8"))
+        except ValueError:
+            return r.status, data
+
+    def mod(self, mid):
+        return J._MODULES[mid]["mod"]
+
+    def tick(self, mid, on=True):
+        code, payload = J.licences_api({"module": mid, "commercial": on}); self.assertEqual(code, 200, payload); return payload
+
+
+class V08800Declarations(V08800Base):
+    """Chaque module livré DÉCLARE sa licence commerciale, et la déclaration colle à ce que le module utilise vraiment."""
+
+    def test_01_chaque_module_livre_est_charge_et_declare_sa_licence(self):
+        self.assertGreaterEqual(len(_ALL_MODULE_IDS), 13)
+        for mid in _ALL_MODULE_IDS:
+            e = J._MODULES.get(mid); self.assertIsNotNone(e, mid); self.assertEqual(e["state"], "ok", (mid, e.get("error")))
+            decl = J._lic_declaration(e["mod"])
+            self.assertIsNotNone(decl, mid + " : MODULE[\"licence\"] manque (règle fondamentale 11)")
+            self.assertNotEqual(J._lic_info(e)["mode"], "inconnue", mid)
+            for c in decl["composants"]:
+                self.assertIn(c["commercial"], J.LIC_STATES, (mid, c)); self.assertTrue(c["nom"] and c["id"], (mid, c))
+
+    def test_02_le_mode_de_chaque_module(self):
+        got = {r["id"]: r["mode"] for r in J.licences_public()["modules"]}
+        self.assertEqual({k: got.get(k) for k in _LIC_EXPECTED_MODE}, _LIC_EXPECTED_MODE)
+        for mid in _ALL_MODULE_IDS:
+            self.assertIn(mid, _LIC_EXPECTED_MODE, mid + " : nouveau module → dire ici s'il accepte, refuse ou propose la case")
+
+    def test_03_aucun_module_n_est_donne_pour_commercial_a_tort(self):
+        for r in J.licences_public()["modules"]:
+            if r["mode"] == "oui":
+                bad = [c["nom"] for c in r["composants"] if c["etat"] in ("non", "inconnue")]
+                self.assertEqual(bad, [], r["id"] + " dit « accepte » alors qu'un composant ne l'autorise pas")
+
+    def test_04_la_declaration_colle_a_la_realite_du_module(self):
+        VM = self.mod("studio_vocal")
+        decl = {c["id"]: c["commercial"] for c in VM.MODULE["licence"]["composants"]}
+        for eid, info in VM.ENGINE_INFO.items():
+            self.assertEqual(decl[eid], "oui" if info["commercial"] else "non", eid)
+        self.assertTrue(self.mod("documents").DEFAULT_VISION_MODEL.lower().startswith("qwen3-vl"), "la déclaration de Documents suppose Qwen3-VL (Apache 2.0)")
+        fam = re.split(r"[:\s]", J.OLLAMA_MODEL)[0].lower()
+        self.assertIn(fam, J._LIC_LLM, "nouveau modèle de langage « %s » : vérifier sa licence avant de le déclarer" % J.OLLAMA_MODEL)
+        for mid in ("mails", "navigateur"):
+            self.assertIn("llm", [c["id"] for c in J._lic_info(J._MODULES[mid])["composants"]], mid)
+        lm = J._lic_llm(); self.assertEqual((lm["commercial"], lm["licence"]), ("oui", "Apache 2.0"))
+        self.assertEqual(J._LIC_LLM.get("llama"), None, "jamais de licence inventée pour une famille non vérifiée")
+
+    def test_05_un_modele_de_langage_inconnu_rend_les_modules_qui_l_utilisent_non_verifies(self):
+        saved = J.OLLAMA_MODEL
+        try:
+            J.OLLAMA_MODEL = "unmodele:7b"
+            self.assertEqual(J._lic_info(J._MODULES["mails"])["mode"], "inconnue")
+            self.assertEqual(J._lic_info(J._MODULES["fichiers"])["mode"], "oui", "un module sans modèle n'est pas touché")
+            self.assertFalse(J._lic_commercial("mails"))
+        finally:
+            J.OLLAMA_MODEL = saved
+        self.assertEqual(J._lic_info(J._MODULES["mails"])["mode"], "oui")
+
+    def test_06_un_module_sans_declaration_n_est_jamais_dit_commercial(self):
+        mods = pathlib.Path(J.MODULES_DIR); make_module(mods, "sans_licence", "1.0.0", name="Sans licence")
+        J.modules_load_all()
+        info = J._lic_info(J._MODULES["sans_licence"])
+        self.assertEqual((info["mode"], info["commercial"]), ("inconnue", False)); self.assertIn("non déclarée", info["texte"])
+        code, payload = J.licences_api({"module": "sans_licence", "commercial": True}); self.assertEqual(code, 409); self.assertIn("n'a pas déclaré", payload["error"])
+        self.assertFalse(J._lic_commercial("sans_licence"))
+
+
+class V08800Noyau(V08800Base):
+    """Cœur : fichier d'état, API, ctx des modules, page."""
+    IDS = ("studio_vocal", "studio_photo", "fichiers", "studio_retouche")
+
+    def test_01_etat_par_defaut_decoche_et_fichier_abime_sans_danger(self):
+        self.assertFalse(J._lic_commercial("studio_vocal"))
+        for junk in ("pas du json", "[1,2]", '{"modules": {"studio_vocal": "oui", "../x": true, "fichiers": true}, "declare": {"studio_photo": {"m1": "peut-etre", "bad id!": "oui"}, "..": {"a": "oui"}}}'):
+            J.LICENCES_PATH.write_text(junk, encoding="utf-8")
+            data = J._lic_read()
+            self.assertEqual(data["modules"].get("studio_vocal"), None, junk); self.assertEqual(data["declare"], {}, junk)
+            self.assertFalse(J._lic_commercial("studio_vocal"))
+        J.LICENCES_PATH.write_text('{"modules": {"studio_vocal": true, "fichiers": true}}', encoding="utf-8")
+        self.assertTrue(J._lic_commercial("studio_vocal"))
+        self.assertFalse(J._lic_commercial("fichiers"), "une case sur un module qui n'a pas de choix ne compte pas (même écrite à la main dans le fichier)")
+        self.assertFalse(next(r for r in J.licences_public()["modules"] if r["id"] == "fichiers")["commercial"])
+
+    def test_02_la_case_est_retenue_sur_disque_et_relue(self):
+        self.tick("studio_vocal", True)
+        self.assertEqual(json.loads(J.LICENCES_PATH.read_text(encoding="utf-8"))["modules"], {"studio_vocal": True})
+        self.assertTrue(J._lic_commercial("studio_vocal")); self.assertFalse(J._lic_commercial("studio_photo"))
+        self.assertTrue(next(r for r in J.licences_public()["modules"] if r["id"] == "studio_vocal")["commercial"])
+        self.tick("studio_vocal", False)
+        self.assertFalse(J._lic_commercial("studio_vocal")); self.assertEqual(json.loads(J.LICENCES_PATH.read_text(encoding="utf-8"))["modules"], {})
+
+    def test_03_refus_clairs_pour_les_cas_sans_choix(self):
+        for mid, words in (("fichiers", "accepte déjà"), ("nope", "inconnu")):
+            code, payload = J.licences_api({"module": mid, "commercial": True})
+            self.assertEqual(code, 409 if mid == "fichiers" else 404, mid); self.assertIn(words, payload["error"].lower() if mid == "nope" else payload["error"])
+        self.assertEqual(J.licences_api("pas un dict")[0], 400); self.assertEqual(J.licences_api({"module": "studio_vocal"})[0], 400)
+        self.assertEqual(J.licences_api({"module": "studio_vocal", "commercial": "oui"})[0], 400)
+        self.assertFalse(J.LICENCES_PATH.exists(), "un refus n'écrit rien")
+        J._MODULES["noir"] = {"id": "noir", "name": "Tout noir", "icon": "x", "version": "1.0.0", "state": "ok", "error": "",
+                              "mod": types.SimpleNamespace(MODULE={"licence": {"composants": [{"id": "a", "nom": "A", "commercial": "non"}]}})}
+        code, payload = J.licences_api({"module": "noir", "commercial": True}); self.assertEqual(code, 409); self.assertIn("ne peut pas être utilisé sous licence commerciale", payload["error"])
+
+    def test_04_tous_ne_touche_que_les_modules_a_choix(self):
+        code, payload = J.licences_api({"tous": True}); self.assertEqual(code, 200)
+        self.assertEqual(sorted(payload["changed"]), ["studio_photo", "studio_retouche", "studio_vocal"])
+        self.assertEqual(sorted(json.loads(J.LICENCES_PATH.read_text(encoding="utf-8"))["modules"]), ["studio_photo", "studio_retouche", "studio_vocal"])
+        J.licences_api({"tous": False}); self.assertEqual(json.loads(J.LICENCES_PATH.read_text(encoding="utf-8"))["modules"], {})
+
+    def test_05_declarations_de_l_utilisateur_et_partage_photo_retouche(self):
+        self.assertEqual(J._lic_choice_state("studio_photo", "m123"), "inconnue", "jamais « oui » par défaut")
+        self.assertEqual(J._lic_choice_state("studio_photo", "sdxl-base"), "condition")
+        self.assertEqual(J.licences_api({"module": "studio_photo", "choix": "m123", "declare": "oui"})[0], 200)
+        self.assertEqual(J._lic_choice_state("studio_photo", "m123"), "oui"); self.assertEqual(J._lic_choice_state("studio_retouche", "m123"), "oui", "déclaré une seule fois")
+        self.assertEqual(json.loads(J.LICENCES_PATH.read_text(encoding="utf-8"))["declare"], {"studio_photo": {"m123": "oui"}})
+        self.assertEqual(J._lic_choice_state("studio_vocal", "m123"), "inconnue", "une déclaration ne déborde pas sur un autre module")
+        J.licences_api({"module": "studio_retouche", "choix": "m123", "declare": "non"}); self.assertEqual(J._lic_choice_state("studio_photo", "m123"), "non")
+        J.licences_api({"module": "studio_photo", "choix": "m123", "declare": "defaut"}); self.assertEqual(J._lic_choice_state("studio_photo", "m123"), "inconnue")
+        self.assertEqual(json.loads(J.LICENCES_PATH.read_text(encoding="utf-8"))["declare"], {})
+        for bad in ({"module": "studio_photo", "choix": "bad id!", "declare": "oui"}, {"module": "studio_photo", "choix": "m1", "declare": "toujours"}):
+            self.assertEqual(J.licences_api(bad)[0], 400, bad)
+
+    def test_06_les_modules_recoivent_la_case_par_leur_contexte(self):
+        ctx = J._module_ctx_for("studio_vocal")
+        self.assertFalse(ctx.licence_commerciale()); self.assertTrue(ctx.licence_permet("xtts")); self.assertEqual(ctx.licence_choix("xtts"), "non")
+        self.tick("studio_vocal", True)
+        self.assertTrue(ctx.licence_commerciale()); self.assertFalse(ctx.licence_permet("xtts")); self.assertTrue(ctx.licence_permet("chatterbox"))
+        self.assertFalse(ctx.licence_permet("choix-inconnu"), "un choix inconnu est écarté en mode commercial")
+        self.assertTrue(J._module_ctx_for("studio_photo").licence_permet("choix-inconnu"), "case décochée : tout est permis")
+
+    def test_07_ecriture_impossible_dit_la_verite(self):
+        with unittest.mock.patch.object(J.os, "replace", side_effect=OSError(13, "Permission denied")):
+            code, payload = J.licences_api({"module": "studio_vocal", "commercial": True})
+        self.assertEqual(code, 500); self.assertIn("Enregistrement impossible", payload["error"]); self.assertFalse(J._lic_commercial("studio_vocal"))
+
+    def test_08_routes_http_avec_jeton(self):
+        st, d = self.req("GET", "/api/licences"); self.assertEqual(st, 200); self.assertEqual(sorted(r["id"] for r in d["modules"]), sorted(self.IDS))
+        self.assertEqual(d["modele_langage"]["commercial"], "oui")
+        st, d = self.req("POST", "/api/licences", {"module": "studio_photo", "commercial": True}); self.assertEqual(st, 200); self.assertEqual(d["changed"], ["studio_photo"])
+        self.assertTrue(J._lic_commercial("studio_photo"))
+        st, d = self.req("POST", "/api/licences", {"module": "fichiers", "commercial": True}); self.assertEqual(st, 409)
+        st, _ = self.req("GET", "/api/licences", token=False); self.assertIn(st, (401, 403))
+        st, _ = self.req("POST", "/api/licences", {"module": "studio_photo", "commercial": False}, token=False); self.assertIn(st, (401, 403)); self.assertTrue(J._lic_commercial("studio_photo"))
+        st, d = self.req("GET", "/api/modules/favoris"); lic = {c["id"]: c["licence"] for c in d["modules"]}
+        self.assertEqual(lic["fichiers"]["mode"], "oui"); self.assertEqual((lic["studio_photo"]["mode"], lic["studio_photo"]["commercial"]), ("choix", True))
+
+    def test_09_la_page_met_le_badge_a_cote_du_titre_de_chaque_module(self):
+        html = J.render_page()
+        for mid in self.IDS:
+            i = html.index('id="mod_title_%s"' % mid); j = html.index("</div>", i)
+            self.assertIn('data-lic="%s"' % mid, html[i:j + 200], mid + " : le badge doit être dans l'en-tête, à côté du titre")
+        for needle in ("/api/licences", "jarvis-licence", "data-lic-toggle", "Licence commerciale", ".lic-ok", "window.JarvisLicence"):
+            self.assertIn(needle, html, needle)
+        self.assertEqual(html.count("data-lic-toggle"), html.count("data-lic-toggle"))
+
+    def test_10_le_badge_et_la_case_se_dessinent_vraiment(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node absent")
+        html = J.render_page()
+        start = html.index("let licSig='',licFirst=true;"); end = html.index("window.JarvisLicence={refresh:licRefresh};")
+        code = html[start:end]
+        harness = r"""
+const log=[];
+function El(tag){this.tag=tag;this.children=[];this.attrs={};this.className='';this.textContent='';this.style={};this.checked=false;this.disabled=false;}
+El.prototype.append=function(...k){for(const c of k)this.children.push(typeof c==='string'?{text:c}:c)};
+El.prototype.setAttribute=function(a,b){this.attrs[a]=b};El.prototype.getAttribute=function(a){return this.attrs[a]};El.prototype.replaceChildren=function(){this.children=[]};
+const slots={};['studio_vocal','fichiers','bad'].forEach(id=>{const e=new El('span');e.attrs['data-lic']=id;slots[id]=e});
+global.document={createElement:t=>new El(t),createTextNode:t=>({text:t}),querySelectorAll:()=>Object.values(slots),addEventListener:()=>{},getElementById:()=>null,dispatchEvent:()=>{},hidden:false};
+global.window=global;global.CustomEvent=function(){};global.fetch=async()=>({ok:true,json:async()=>({})});global.setInterval=()=>0;
+""" + code + r"""
+const data={modules:[
+ {id:'studio_vocal',mode:'choix',commercial:true,texte:'x',composants:[{nom:'XTTS',licence:'CPML',mot:'usage commercial interdit'}],note:''},
+ {id:'fichiers',mode:'oui',commercial:false,texte:'Accepte les licences commerciales',composants:[],note:''},
+ {id:'bad',mode:'non',commercial:false,texte:'Ne peut pas être utilisé sous licence commerciale',composants:[],note:''}]};
+licPaint(data);
+const out=Object.fromEntries(Object.entries(slots).map(([k,e])=>[k,{n:e.children.length,cls:e.children[0]&&e.children[0].className,txt:(e.children[0]&&e.children[0].textContent)||'',
+  box:e.children[0]&&e.children[0].children&&e.children[0].children[0]&&e.children[0].children[0].type, checked:e.children[0]&&e.children[0].children&&e.children[0].children[0]&&e.children[0].children[0].checked,
+  tog:e.children[0]&&e.children[0].children&&e.children[0].children[0]&&e.children[0].children[0].attrs['data-lic-toggle'], title:e.children[0]&&e.children[0].title}]));
+console.log(JSON.stringify(out));
+"""
+        import tempfile
+        f = pathlib.Path(tempfile.mkdtemp()) / "t.js"; f.write_text(harness, encoding="utf-8")
+        done = subprocess.run([node, str(f)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr[-800:])
+        out = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertEqual((out["studio_vocal"]["box"], out["studio_vocal"]["checked"], out["studio_vocal"]["tog"]), ("checkbox", True, "studio_vocal"))
+        self.assertIn("lic-ok", out["studio_vocal"]["cls"]); self.assertIn("XTTS", out["studio_vocal"]["title"])
+        self.assertEqual(out["fichiers"]["txt"], "✅ Accepte les licences commerciales"); self.assertIn("lic-ok", out["fichiers"]["cls"])
+        self.assertEqual(out["bad"]["txt"], "⛔ Ne peut pas être utilisé sous licence commerciale"); self.assertIn("lic-no", out["bad"]["cls"])
+
+
+class V08800Chat(V08800Base):
+    """La règle 11 par le chat (règle 10) : jamais de faux positif sur les autres phrases."""
+    IDS = ("studio_vocal", "studio_photo", "fichiers", "studio_retouche")
+
+    def say(self, text):
+        return J._licence_chat(text)
+
+    def test_01_cocher_et_decocher_un_module(self):
+        r = self.say("Active la licence commerciale du Studio photo"); self.assertIn("cochée pour Studio photo", r); self.assertIn("Stable Diffusion XL base 1.0", r); self.assertTrue(J._lic_commercial("studio_photo"))
+        self.assertIn("déjà cochée", self.say("coche la licence commerciale du studio photo"))
+        r = self.say("désactive la licence commerciale du studio photo"); self.assertIn("décochée pour Studio photo", r); self.assertFalse(J._lic_commercial("studio_photo"))
+        self.assertIn("déjà décochée", self.say("décoche la licence commerciale du studio photo"))
+        for text in ("je veux un usage commercial pour la voix", "passe la voix en usage commercial", "mets la licence commerciale dans le studio vocal"):
+            self.say("décoche la licence commerciale du studio vocal"); r = self.say(text); self.assertIn("Studio vocal", r, text); self.assertTrue(J._lic_commercial("studio_vocal"), text)
+        r = self.say("passe le studio vocal en usage non commercial"); self.assertIn("décochée", r); self.assertFalse(J._lic_commercial("studio_vocal"))
+        r = self.say("n'utilise plus la licence commerciale pour la retouche"); self.assertIn("déjà décochée", r)
+
+    def test_02_la_reponse_dit_ce_qui_sert_et_ce_qui_est_ecarte(self):
+        r = self.say("active la licence commerciale du studio vocal")
+        self.assertIn("Servent : Chatterbox", r); self.assertIn("Mis de côté : XTTS-v2", r)
+
+    def test_03_partout_et_etat(self):
+        r = self.say("coche la licence commerciale partout"); self.assertIn("partout", r)
+        self.assertTrue(all(J._lic_commercial(m) for m in ("studio_vocal", "studio_photo", "studio_retouche"))); self.assertFalse(J._lic_commercial("fichiers"))
+        r = self.say("décoche la licence commerciale partout"); self.assertFalse(any(J._lic_commercial(m) for m in ("studio_vocal", "studio_photo", "studio_retouche")))
+        r = self.say("quelles licences commerciales ?"); self.assertIn("Fichiers : Accepte les licences commerciales", r); self.assertIn("☐ Studio vocal", r)
+        self.say("active la licence commerciale du studio vocal"); self.assertIn("☑ Studio vocal", self.say("où en est la licence commerciale de la voix ?"))
+
+    def test_04_cas_sans_case_ou_ambigus(self):
+        self.assertIn("Il n'y a rien à cocher", self.say("active la licence commerciale du module fichiers"))
+        r = self.say("mets la licence commerciale"); self.assertIn("Pour quel module", r); self.assertIn("Studio photo", r)
+        self.assertFalse(any(J._lic_commercial(m) for m in ("studio_vocal", "studio_photo", "studio_retouche")))
+
+    def test_05_aucun_faux_positif(self):
+        for text in ("passe sur le moteur Chatterbox pour un usage commercial", "mets XTTS en usage non commercial", "utilise le moteur commercial pour mon usage commercial",
+                     "passe la voix sur le moteur commercial", "mets la voix non commerciale", "utilise XTTS", "ouvre la calculatrice", "Quelle heure est-il ?", "active le mode sombre",
+                     "est-ce que Chatterbox est commercial ?", "génère une image de chat", "", "licence " * 80):
+            self.assertIsNone(self.say(text), text)
+        self.assertFalse(any(J._lic_commercial(m) for m in ("studio_vocal", "studio_photo", "studio_retouche")))
+
+    def test_06_le_circuit_du_chat_la_prend_avant_les_modules(self):
+        self.assertIn("cochée pour Studio vocal", J._modules_chat(0, "active la licence commerciale du studio vocal")); self.assertTrue(J._lic_commercial("studio_vocal"))
+
+    def test_07_declarer_un_modele_par_le_chat(self):
+        SP = self.mod("studio_photo")
+        fake = [{"id": "sdxl-base", "label": "Stable Diffusion XL base 1.0", "kind": "diffusers", "path": "x", "style": "general", "ok": True, "reason": "", "gb": 7.0, "builtin": True},
+                {"id": "m1111111111", "label": "RealVisXL_V4", "kind": "single", "path": "y", "style": "photo", "ok": True, "reason": "", "gb": 6.5, "builtin": False},
+                {"id": "m2222222222", "label": "RealVisXL_V5", "kind": "single", "path": "z", "style": "photo", "ok": True, "reason": "", "gb": 6.5, "builtin": False}]
+        with unittest.mock.patch.object(SP, "_scan_models_raw", side_effect=lambda: [dict(m) for m in fake]):
+            self.assertEqual(SP.licence_choix_noms(), {"m1111111111": "RealVisXL_V4", "m2222222222": "RealVisXL_V5"})
+            r = self.say("déclare le modèle RealVisXL_V4 commercial"); self.assertIn("déclaré usage commercial autorisé", r); self.assertIn("TA déclaration", r)
+            self.assertEqual(J._lic_choice_state("studio_photo", "m1111111111"), "oui"); self.assertEqual(J._lic_choice_state("studio_photo", "m2222222222"), "inconnue")
+            r = self.say("déclare le modèle RealVisXL_V4 non commercial"); self.assertIn("usage commercial interdit", r); self.assertEqual(J._lic_choice_state("studio_photo", "m1111111111"), "non")
+            self.assertIn("introuvable", "introuvable" if "ne trouve pas" in self.say("déclare le modèle Inconnu commercial") else "")
+            self.assertIsNone(self.say("déclare le modèle RealVisXL_V4"), "sans dire commercial / non commercial, ce n'est pas pour la règle 11")
+
+
+class V08800StudioVocal(V829):
+    """Studio vocal 1.9.0 : licence commerciale cochée → XTTS refusé (jamais utilisé en silence), Chatterbox seul sert."""
+
+    def setUp(self):
+        super().setUp()
+        VM = self.VM
+        VM.ENGINE_FILE = self.tmp / "moteur_vocal.json"
+        VM.CB_PYTHON = self.tmp / "venv_chatterbox" / "Scripts" / "python.exe"; VM.CB_INSTALL_OK = self.tmp / "venv_chatterbox" / "installe.ok"
+        VM.CB_SERVICE_SCRIPT = self.tmp / "jarvis_chatterbox_service.py"; VM.CB_LOG_PATH = self.tmp / "jarvis_chatterbox_service.log"
+        VM.TTS_PYTHON = self.tmp / "venv" / "Scripts" / "python.exe"; VM.TTS_PYTHON_GPU = self.tmp / "venv_gpu" / "Scripts" / "python.exe"
+        self._lic = J.LICENCES_PATH; J.LICENCES_PATH = self.tmp / "jarvis_licences.json"
+        self.addCleanup(lambda: setattr(J, "LICENCES_PATH", self._lic))
+
+    def install_cb(self):
+        self.VM.CB_PYTHON.parent.mkdir(parents=True, exist_ok=True)
+        self.VM.CB_PYTHON.write_bytes(b"x"); self.VM.CB_SERVICE_SCRIPT.write_text("# service", encoding="utf-8")
+
+    def voice(self):
+        v = self.create("Voix lic"); (self.VM.get_profile_folder(v["id"]) / "reference_01.wav").write_bytes(b"x"); return v
+
+    def tick(self, on=True):
+        code, payload = J.licences_api({"module": "studio_vocal", "commercial": on}); self.assertEqual(code, 200, payload)
+
+    def test_01_case_decochee_rien_ne_change(self):
+        d = json.loads(self.req("GET", "/api/mod/studio_vocal/moteur")[1])
+        self.assertEqual((d["engine"], d["licence_commerciale"], d["blocked"]), ("xtts", False, "")); self.assertTrue(all(e["allowed"] for e in d["engines"]))
+
+    def test_02_case_cochee_sans_chatterbox_xtts_est_refuse_et_rien_n_est_envoye(self):
+        self.tick(True); v = self.voice()
+        d = json.loads(self.req("GET", "/api/mod/studio_vocal/moteur")[1])
+        self.assertTrue(d["licence_commerciale"]); self.assertIn("non commercial", d["blocked"]); self.assertIn("Installer_Chatterbox.bat", d["blocked"])
+        self.assertEqual({e["id"]: e["allowed"] for e in d["engines"]}, {"xtts": False, "chatterbox": True})
+        with unittest.mock.patch.object(self.VM.urllib.request, "urlopen", side_effect=AssertionError("aucune requête ne doit partir")):
+            st, data = self.post_json("/speak", {"text": "Bonjour", "voice_id": v["id"]})
+        self.assertEqual(st, 409); self.assertIn("Licence commerciale cochée", json.loads(data)["error"])
+        st, data = self.post_json("/moteur", {"engine": "xtts"}); self.assertEqual(st, 409); self.assertIn("non commercial", json.loads(data)["error"])
+
+    def test_03_case_cochee_avec_chatterbox_installe_chatterbox_prend_la_main(self):
+        self.install_cb(); self.tick(True); v = self.voice()
+        self.assertEqual(self.VM.current_engine(), "chatterbox")
+        st, data = self.post_json("/moteur", {"engine": "xtts"}); self.assertEqual(st, 409)
+        self.assertEqual(self.VM.engine_settings()["engine"], "xtts", "le choix mémorisé n'est pas effacé : il revient quand la case est décochée")
+        calls = []
+        def fake_open(request, timeout=0):
+            calls.append(request.full_url); return _FakeUrlResp(_fake_wav(), "chatterbox")
+        with unittest.mock.patch.object(self.VM.urllib.request, "urlopen", side_effect=fake_open), unittest.mock.patch.object(self.VM, "wait_for_engine_ready", lambda e: None):
+            st, data = self.post_json("/speak", {"text": "Bonjour", "voice_id": v["id"]})
+        self.assertEqual(st, 200, data[:200]); self.assertTrue(calls and ":8768" in calls[0] and ":8767" not in calls[0], calls)
+        self.tick(False); self.assertEqual(self.VM.current_engine(), "xtts")
+
+    def test_04_decocher_rend_xtts(self):
+        self.install_cb(); self.tick(True); self.tick(False)
+        st, data = self.post_json("/moteur", {"engine": "xtts"}); self.assertEqual(st, 200, data)
+        d = json.loads(self.req("GET", "/api/mod/studio_vocal/moteur")[1]); self.assertEqual((d["engine"], d["licence_commerciale"]), ("xtts", False))
+
+    def test_05_par_le_chat_utilise_xtts_est_refuse_avec_la_raison(self):
+        self.install_cb(); self.tick(True)
+        r = self.VM._engine_chat("utilise XTTS"); self.assertIn("non commercial", r); self.assertNotIn("✓", r)
+        self.assertEqual(self.VM.current_engine(), "chatterbox")
+        self.assertIn("Chatterbox", self.VM._engine_chat("passe la voix sur Chatterbox"))
+
+    def test_06_la_page_ecoute_le_changement_de_licence(self):
+        js = self.VM.script_js()
+        self.assertIn("jarvis-licence", js); self.assertIn("info.allowed===false", js); self.assertIn("d.blocked", js)
+
+
+class V08800Modeles(V08800Base):
+    """Studio photo 2.4.0 et Studio retouche 1.4.0 : seuls les modèles dont la licence autorise l'usage commercial restent utilisables."""
+    IDS = ("studio_photo", "studio_retouche")
+    FAKE = [{"id": "sdxl-base", "label": "Stable Diffusion XL base 1.0", "kind": "diffusers", "path": "x", "style": "general", "ok": True, "reason": "", "gb": 7.0, "builtin": True},
+            {"id": "m1111111111", "label": "ModeleA", "kind": "single", "path": "a", "style": "photo", "ok": True, "reason": "", "gb": 6.5, "builtin": False},
+            {"id": "m2222222222", "label": "ModeleB", "kind": "single", "path": "b", "style": "anime", "ok": True, "reason": "", "gb": 6.5, "builtin": False},
+            {"id": "m3333333333", "label": "Casse", "kind": "single", "path": "c", "style": "general", "ok": False, "reason": "fichier illisible", "gb": 6.5, "builtin": False}]
+
+    def scanned(self, mid):
+        M = self.mod(mid)
+        with unittest.mock.patch.object(M, "_scan_models_raw", side_effect=lambda: [dict(m) for m in self.FAKE]):
+            return {m["id"]: m for m in M.scan_models()}, M
+
+    def test_01_case_decochee_tout_reste_utilisable(self):
+        for mid in self.IDS:
+            got, M = self.scanned(mid)
+            self.assertEqual([k for k, m in got.items() if m["ok"]], ["sdxl-base", "m1111111111", "m2222222222"], mid)
+            self.assertEqual((got["sdxl-base"]["licence"], got["m1111111111"]["licence"]), ("condition", "inconnue"), mid)
+            self.assertFalse(any(m["licence_ecartee"] for m in got.values()), mid)
+
+    def test_02_case_cochee_les_modeles_perso_inconnus_sont_ecartes_avec_la_raison(self):
+        for mid in self.IDS:
+            self.tick(mid, True); got, M = self.scanned(mid)
+            self.assertEqual([k for k, m in got.items() if m["ok"]], ["sdxl-base"], mid)
+            for k in ("m1111111111", "m2222222222"):
+                self.assertTrue(got[k]["licence_ecartee"], (mid, k)); self.assertIn("licence commerciale cochée", got[k]["reason"]); self.assertIn("non déclarée", got[k]["reason"])
+            self.assertFalse(got["m3333333333"]["licence_ecartee"], "un fichier cassé reste « incompatible », pas « écarté par la licence »")
+            self.assertEqual(got["m3333333333"]["reason"], "fichier illisible")
+            self.tick(mid, False)
+
+    def test_03_un_modele_declare_commercial_sert_un_modele_declare_non_commercial_reste_ecarte(self):
+        J.licences_api({"module": "studio_photo", "choix": "m1111111111", "declare": "oui"}); J.licences_api({"module": "studio_photo", "choix": "m2222222222", "declare": "non"})
+        for mid in self.IDS:
+            self.tick(mid, True); got, M = self.scanned(mid)
+            self.assertEqual([k for k, m in got.items() if m["ok"]], ["sdxl-base", "m1111111111"], mid)
+            self.assertIn("déclaré non commercial", got["m2222222222"]["reason"]); self.tick(mid, False)
+
+    def test_04_le_choix_automatique_et_le_choix_impose_respectent_la_licence(self):
+        SP = self.mod("studio_photo"); self.tick("studio_photo", True); got, _ = self.scanned("studio_photo")
+        picked, why = SP.pick_model("photo", list(got.values()), {"styles": {"photo": "m1111111111"}})
+        self.assertEqual(picked["id"], "sdxl-base", "le modèle imposé est écarté : retour au modèle commercial")
+        picked, _ = SP.pick_model("anime", list(got.values()), {"styles": {}}); self.assertEqual(picked["id"], "sdxl-base")
+        with unittest.mock.patch.object(SP, "_scan_models_raw", side_effect=lambda: [dict(m) for m in self.FAKE]):
+            code, payload, _ = SP.handle("POST", "/models/config", {}, json.dumps({"styles": {"photo": "m1111111111"}}).encode(), J._module_ctx_for("studio_photo"))
+            self.assertEqual(code, 400, payload)
+            code, payload, _ = SP.handle("GET", "/models", {}, b"", J._module_ctx_for("studio_photo"))
+            by = {m["id"]: m for m in payload["models"]}; self.assertTrue(by["m1111111111"]["licence_ecartee"]); self.assertEqual(by["sdxl-base"]["licence"], "condition")
+            code, payload, _ = SP.handle("GET", "/status", {}, b"", J._module_ctx_for("studio_photo")); self.assertTrue(payload["licence_commerciale"])
+            self.assertEqual(payload["models_ok"], 1)
+
+    def test_05_la_page_du_studio_photo_propose_de_declarer_la_licence_de_ses_modeles(self):
+        html = self.mod("studio_photo").body_html(); js = self.mod("studio_photo").script_js()
+        self.assertIn('id="phLicList"', html); self.assertIn("Licence de mes modèles", html)
+        for needle in ("licence_ecartee", "/api/licences", "declare:sel.value", "jarvis-licence", "commercial autorisé"):
+            self.assertIn(needle, js, needle)
+        self.assertIn("licence_ecartee", self.mod("studio_retouche").script_js()); self.assertIn("jarvis-licence", self.mod("studio_retouche").script_js())
+
+    def test_06_le_moteur_de_retouche_dedie_reste_permis(self):
+        decl = {c["id"]: c["commercial"] for c in J._lic_declaration(self.mod("studio_retouche"))["composants"]}
+        self.assertEqual((decl["inpaint"], decl["sdxl-base"]), ("condition", "condition"))
+        self.tick("studio_retouche", True); self.assertTrue(J._module_ctx_for("studio_retouche").licence_permet("inpaint"))
+
+
+class V08800AtelierEtDocuments(V08800Base):
+    IDS = ("atelier_code", "documents")
+
+    def test_01_atelier_de_code_ne_choisit_que_des_modeles_a_licence_connue(self):
+        AC = self.mod("atelier_code"); names = ["gemma3:12b", "llama3:8b", "qwen3:30b", "qwen2.5-coder:32b"]
+        with unittest.mock.patch.object(AC, "ollama_models", lambda timeout=3: (True, list(names))):
+            self.assertEqual(AC._pick_models(), ("qwen3:30b", "gemma3:12b"), "case décochée : comportement d'avant")
+            self.tick("atelier_code", True); self.assertEqual(AC._pick_models(), ("qwen3:30b", ""), "gemma et llama écartés : licence non vérifiée")
+            names[:] = ["llama3:8b", "gemma3:12b"]
+            with self.assertRaises(ValueError) as cm: AC._pick_models()
+            self.assertIn("aucun modèle d'Ollama installé", str(cm.exception)); self.assertIn("qwen3", str(cm.exception))
+            J.licences_api({"module": "atelier_code", "choix": "llama3:8b", "declare": "oui"})
+            self.assertEqual(AC._pick_models(), ("llama3:8b", ""), "déclaré commercial par l'utilisateur : il sert")
+
+    def test_02_documents_refuse_un_modele_de_vision_sans_licence_connue(self):
+        D = self.mod("documents"); self.tick("documents", True)
+        with unittest.mock.patch.object(D, "load_attachment", lambda i: {"id": i}), unittest.mock.patch.object(D, "image_bytes", lambda i: b"x"), \
+             unittest.mock.patch.object(D, "vision_status", lambda t=3: (None, "ollama muet")):
+            with unittest.mock.patch.object(D, "vision_model", lambda: "llava:7b"):
+                text, why = D.describe_image("a1", "que vois-tu ?"); self.assertIsNone(text); self.assertIn("licence commerciale cochée", why); self.assertIn("llava:7b", why)
+            text, why = D.describe_image("a1", "que vois-tu ?"); self.assertEqual(why, "ollama muet", "qwen3-vl (Apache 2.0) passe le contrôle de licence")
+            J.licences_api({"module": "documents", "choix": "llava:7b", "declare": "oui"})
+            with unittest.mock.patch.object(D, "vision_model", lambda: "llava:7b"):
+                text, why = D.describe_image("a1", "que vois-tu ?"); self.assertEqual(why, "ollama muet")
+            self.tick("documents", False)
+            with unittest.mock.patch.object(D, "vision_model", lambda: "autre:1b"):
+                self.assertEqual(D.describe_image("a1", "zzz")[1], "ollama muet", "case décochée : plus de contrôle")
+
+
+for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V08800StudioVocal)]:
+    setattr(V08800StudioVocal, _n, None)
+
+
+class V08800Version(unittest.TestCase):
+    def test_01_version(self):
+        self.assertEqual(J.VERSION, "8.80.0")
+
+
+class V08800PageLicence(unittest.TestCase):
+    """La règle 11 dans un VRAI Chromium : le badge à côté du titre, la case qui change l'état réel, le Studio vocal qui s'adapte, le chat qui met la case à jour."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise unittest.SkipTest("Playwright absent")
+        import tempfile, http.server
+        cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_licpage_"))
+        mods = cls.tmp / "modules"; mods.mkdir()
+        for mid in ("studio_vocal", "studio_photo", "fichiers"):
+            copy_isolated(os.path.join(_MODULES_DIR_REAL, mid + ".py"), mods / (mid + ".py"))
+        cls.saved = (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS, J.LICENCES_PATH)
+        J.MODULES_DIR = mods; J.DB_PATH = cls.tmp / "t.sqlite3"; J.init_db(); J.Handler.log_message = lambda self, *a, **k: None
+        J.LICENCES_PATH = cls.tmp / "jarvis_licences.json"
+        J._MODULES.clear(); J.modules_load_all()
+        VM = cls.VM = J._MODULES["studio_vocal"]["mod"]
+        VM.TTS_ROOT = cls.tmp; VM.VOICE_PROFILES_ROOT = cls.tmp / "profils_voix"; VM.TTS_TEMP = cls.tmp / "temp"; VM.TTS_SAVED = cls.tmp / "sauvegardes"; VM.TTS_SORTIES = cls.tmp / "sorties"
+        VM.ENGINE_FILE = cls.tmp / "moteur_vocal.json"; VM.CB_PYTHON = cls.tmp / "venv_chatterbox" / "Scripts" / "python.exe"
+        VM.CB_SERVICE_SCRIPT = cls.tmp / "jarvis_chatterbox_service.py"; VM.CB_INSTALL_OK = cls.tmp / "venv_chatterbox" / "installe.ok"
+        VM.TTS_PYTHON = cls.tmp / "venv" / "Scripts" / "python.exe"; VM.TTS_PYTHON_GPU = cls.tmp / "venv_gpu" / "Scripts" / "python.exe"
+        VM.TTS_PYTHON.parent.mkdir(parents=True, exist_ok=True); VM.TTS_PYTHON.write_bytes(b"x")
+        VM.CB_PYTHON.parent.mkdir(parents=True, exist_ok=True); VM.CB_PYTHON.write_bytes(b"x"); VM.CB_SERVICE_SCRIPT.write_text("# service", encoding="utf-8")
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        port = cls.server.server_address[1]
+        J.ALLOWED_HOSTS = {"127.0.0.1:%d" % port}; J.ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % port}
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d/" % port
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as exc:
+            cls.pw.stop(); raise unittest.SkipTest("Chromium ne démarre pas : " + str(exc))
+
+    @classmethod
+    def tearDownClass(cls):
+        for step in (lambda: cls.browser.close(), lambda: cls.pw.stop(), lambda: cls.server.shutdown(), lambda: cls.server.server_close()):
+            try: step()
+            except Exception: pass
+        (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS, J.LICENCES_PATH) = cls.saved
+        J._MODULES.clear(); shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        try: J.LICENCES_PATH.unlink()
+        except OSError: pass
+        self.errors = []
+        self.page = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(self.page.close)
+        self.page.on("pageerror", lambda e: self.errors.append("pageerror: " + str(e)))
+        self.page.on("console", lambda m: self.errors.append("console: " + m.text) if m.type == "error" and "favicon" not in m.text else None)
+        self.page.goto(self.base); self.page.wait_for_selector("#messageInput")
+
+    def open_mod(self, mid):
+        self.page.click('[data-mod="%s"]' % mid); self.page.wait_for_selector("#mod_modal_%s:not(.hidden)" % mid)
+
+    def until(self, expression, seconds=8):
+        """La page interdit eval (CSP) : on sonde avec evaluate, sans wait_for_function."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.page.evaluate(expression): return
+            time.sleep(0.2)
+        self.fail("la page n'a pas atteint l'état attendu : " + expression)
+
+    def test_01_le_badge_est_a_cote_du_titre_et_dit_le_bon_etat(self):
+        self.open_mod("fichiers")
+        self.page.wait_for_selector('#mod_modal_fichiers [data-lic] .lic-ok', timeout=8000)
+        self.assertEqual(self.page.inner_text('#mod_modal_fichiers [data-lic]'), "✅ Accepte les licences commerciales")
+        title = self.page.locator("#mod_title_fichiers").bounding_box(); badge = self.page.locator('#mod_modal_fichiers [data-lic]').bounding_box()
+        head = self.page.locator('#mod_modal_fichiers .modal-head').bounding_box()
+        self.assertTrue(abs(badge["x"] - title["x"]) < 4 or abs((title["y"] + title["height"] / 2) - (badge["y"] + badge["height"] / 2)) < 30, "à côté du titre (ou juste dessous si la ligne est pleine)")
+        self.assertLess(badge["y"] - title["y"], 60, "le badge reste collé au titre"); self.assertLess(badge["y"] + badge["height"], head["y"] + head["height"] + 2, "il est dans l'en-tête")
+        self.assertGreaterEqual(self.page.evaluate("parseFloat(getComputedStyle(document.querySelector('#mod_modal_fichiers .lic')).fontSize)"), 14, "« en gros »")
+        self.page.click('#mod_modal_fichiers [data-modclose]'); self.open_mod("studio_vocal")
+        self.page.wait_for_selector('#mod_modal_studio_vocal [data-lic-toggle]', timeout=8000)
+        self.assertIn("Licence commerciale", self.page.inner_text('#mod_modal_studio_vocal [data-lic]')); self.assertFalse(self.page.is_checked('#mod_modal_studio_vocal [data-lic-toggle]'))
+        self.assertEqual(self.errors, [])
+
+    def test_02_cocher_la_case_change_l_etat_reel_et_le_studio_vocal_suit(self):
+        self.open_mod("studio_vocal"); self.page.wait_for_selector('#mod_modal_studio_vocal [data-lic-toggle]')
+        self.page.wait_for_selector("#engineBar .engine-pick[aria-checked='true']", timeout=8000)
+        self.assertEqual(self.page.get_attribute("#engineBar .engine-pick[data-engine='xtts']", "aria-checked"), "true")
+        self.page.check('#mod_modal_studio_vocal [data-lic-toggle]')
+        self.until("document.querySelector('#engineBar .engine-pick[data-engine=xtts]').disabled === true")
+        self.assertTrue(J._lic_commercial("studio_vocal")); self.assertEqual(self.page.get_attribute("#engineBar .engine-pick[data-engine='chatterbox']", "aria-checked"), "true")
+        self.assertIn("seuls les choix", self.page.inner_text('#mod_modal_studio_vocal [data-lic]')); self.assertIn("Licence commerciale cochée", self.page.inner_text("#mod_notice_studio_vocal"))
+        self.page.screenshot(path=str(self.tmp / "licence_vocal.png"))
+        self.page.uncheck('#mod_modal_studio_vocal [data-lic-toggle]')
+        self.until("document.querySelector('#engineBar .engine-pick[data-engine=xtts]').disabled === false")
+        self.assertFalse(J._lic_commercial("studio_vocal")); self.assertEqual(self.errors, [])
+
+    def test_03_un_changement_fait_par_le_chat_apparait_dans_la_page_ouverte(self):
+        self.open_mod("studio_photo"); self.page.wait_for_selector('#mod_modal_studio_photo [data-lic-toggle]')
+        self.assertFalse(self.page.is_checked('#mod_modal_studio_photo [data-lic-toggle]'))
+        self.assertIn("cochée pour Studio photo", J._licence_chat("active la licence commerciale du studio photo"))
+        self.until("document.querySelector('#mod_modal_studio_photo [data-lic-toggle]').checked === true", 12)
+        self.assertEqual(self.errors, [])
+
+    def test_04_le_panneau_modules_montre_la_licence_de_chaque_module(self):
+        self.page.click("#modulesPanelButton"); self.page.wait_for_selector('#modulesGrid [data-card="fichiers"]')
+        self.assertIn("✅ Accepte les licences commerciales", self.page.inner_text('#modulesGrid [data-card="fichiers"]'))
+        self.assertIn("☐ Licence commerciale décochée", self.page.inner_text('#modulesGrid [data-card="studio_vocal"]'))
+        self.assertEqual(self.errors, [])

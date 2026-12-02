@@ -20,8 +20,14 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "studio_audio", "name": "Studio audio", "icon": "🎚", "version": "1.5.3",
+MODULE = {"id": "studio_audio", "name": "Studio audio", "icon": "🎚", "version": "1.5.4",
           "title": "Studio audio — séparer, transcrire, nettoyer", "max_body": 150 * 1024 * 1024 + 65536}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"composants": [
+        {"id": "uvr-mdx", "nom": "UVR-MDX-NET Inst HQ 3 (séparation voix / instrumental)", "licence": "MIT (annoncée par les dépôts du projet UVR ; sources secondaires)",
+         "commercial": "condition", "condition": "séparer un morceau ne t'en donne pas les droits : la licence du morceau d'origine reste à respecter"},
+        {"id": "whisper", "nom": "Whisper (transcription)", "licence": "MIT (code et poids, OpenAI)", "commercial": "oui"}],
+                    "note": "Séparer ou nettoyer un morceau ne change pas ses droits d'auteur : seuls les morceaux dont tu as les droits peuvent servir à un projet commercial."}
 
 MAX_UPLOAD_BYTES = 150 * 1024 * 1024
 _CTX = [None]

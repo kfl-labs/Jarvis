@@ -22,8 +22,13 @@ import urllib.error
 import urllib.request
 import uuid
 
-MODULE = {"id": "studio_vocal", "name": "Studio vocal", "icon": "🎙", "version": "1.8.0",
+MODULE = {"id": "studio_vocal", "name": "Studio vocal", "icon": "🎙", "version": "1.9.0",
           "title": "Studio vocal — XTTS et Chatterbox, clonage sur demande", "max_body": 150 * 1024 * 1024 + 65536}
+# V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
+MODULE["licence"] = {"alternatives": True, "composants": [
+        {"id": "xtts", "nom": "XTTS-v2", "licence": "Coqui Public Model License", "commercial": "non"},
+        {"id": "chatterbox", "nom": "Chatterbox", "licence": "MIT (Resemble AI)", "commercial": "oui"}],
+                    "note": "Chatterbox marque chaque audio d'un filigrane inaudible (PerTh). Cloner la voix de quelqu'un demande son accord, quel que soit le moteur."}
 
 
 try:                                    # réglages personnels (jarvis_config.py, à la racine du projet) : où ranger les données, quels modèles lire
@@ -183,9 +188,30 @@ def _xtts_installed():
     return TTS_PYTHON.is_file() or TTS_PYTHON_GPU.is_file()
 
 
+def _licence_on():
+    """Règle 11 : la case « licence commerciale » du Studio vocal est-elle cochée ? (jamais d'exception ; sans contexte : non)"""
+    try:
+        fn = getattr(_CTX[0], "licence_commerciale", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:
+        return False
+
+
+def _licence_block(engine):
+    """Texte de refus si la licence commerciale est cochée et que ce moteur ne l'autorise pas ; chaîne vide sinon. Aucun repli silencieux vers XTTS."""
+    if not _licence_on() or ENGINE_INFO[engine]["commercial"]:
+        return ""
+    return ("Licence commerciale cochée : " + ENGINE_INFO[engine]["name"] + " est non commercial, je ne m'en sers pas. "
+            + ("Chatterbox est installé : il prend le relais dès que tu relances la lecture." if _cb_installed()
+               else "Installe Chatterbox (Installer_Chatterbox.bat) ou décoche la licence commerciale en haut de cette fenêtre."))
+
+
 def current_engine():
-    """Moteur réellement utilisé : le choix de l'utilisateur, sauf Chatterbox choisi puis désinstallé (retour à XTTS, sans bruit)."""
+    """Moteur réellement utilisé : le choix de l'utilisateur, sauf Chatterbox choisi puis désinstallé (retour à XTTS, sans bruit).
+    Licence commerciale cochée : Chatterbox s'il est installé (XTTS reste refusé par _speak, jamais utilisé en silence)."""
     engine = engine_settings()["engine"]
+    if _licence_on() and _cb_installed():
+        return "chatterbox"
     return "xtts" if engine == "chatterbox" and not _cb_installed() else engine
 
 
@@ -299,10 +325,12 @@ def engine_public():
     for eid in ENGINE_IDS:
         info = dict(ENGINE_INFO[eid], id=eid)
         info["installed"] = _cb_installed() if eid == "chatterbox" else _xtts_installed()
+        info["allowed"] = not _licence_block(eid)
         if eid == "chatterbox":
             info["verified"] = CB_INSTALL_OK.is_file()
         engines.append(info)
     return {"engine": current_engine(), "chosen": settings["engine"], "busy": _SPEAKING[0] > 0, "engines": engines,
+            "licence_commerciale": _licence_on(), "blocked": _licence_block(current_engine()),
             "chatterbox": {"language": settings["language"], "exaggeration": settings["exaggeration"], "cfg_weight": settings["cfg_weight"],
                            "temperature": settings["temperature"], "chat": settings["chat"], "preset": settings["preset"],
                            "languages": [{"id": k, "name": v} for k, v in sorted(CB_LANGUAGES.items(), key=lambda kv: kv[1])],
@@ -316,6 +344,8 @@ def set_engine(engine):
         return 400, {"error": "Moteur inconnu."}, None
     if _SPEAKING[0] > 0:
         return 409, {"error": "Une génération est en cours : attends sa fin (ou appuie sur ⏹ Stop) avant de changer de moteur."}, None
+    if _licence_block(engine):
+        return 409, {"error": _licence_block(engine)}, None
     if engine == "chatterbox" and not _cb_installed():
         return 409, {"error": "Chatterbox n'est pas installé sur ce PC. Lance Installer_Chatterbox.bat (dans le dossier de Jarvis), puis reviens ici.",
                      "installed": False}, None
@@ -975,6 +1005,8 @@ def _speak(data):
     if not refs:
         return 400, {"error": "Ce profil ne contient pas encore d'extrait audio."}, None
     eng = current_engine()
+    if _licence_block(eng):
+        return 409, {"error": _licence_block(eng)}, None             # règle 11 : jamais de lecture avec un moteur non commercial quand la case est cochée
     cb_args = None
     if eng == "chatterbox":
         try:
@@ -1797,6 +1829,8 @@ def self_test():
             continue
         raise AssertionError("réglage Chatterbox invalide accepté : " + str(bad))
     assert current_engine() in ENGINE_IDS and _engine_url("xtts") == TTS_SERVICE_URL and _engine_url("chatterbox") == CB_SERVICE_URL
+    assert MODULE["licence"]["alternatives"] is True and {c["id"]: c["commercial"] for c in MODULE["licence"]["composants"]} == {"xtts": "non", "chatterbox": "oui"}
+    assert all(ENGINE_INFO[e]["commercial"] == (MODULE["licence"]["composants"][i]["commercial"] == "oui") for i, e in enumerate(("xtts", "chatterbox"))), "déclaration ≠ moteurs"
     for preset in CB_PRESETS:
         assert cb_params(preset)["exaggeration"] == preset["exaggeration"], preset["id"]
     assert _engine_chat("Ouvre la calculatrice") is None and _engine_chat("Mets le volume à 30 %") is None
@@ -2016,12 +2050,13 @@ let cbTimer=null;
 function cbSave(){clearTimeout(cbTimer);cbTimer=setTimeout(async()=>{try{await ttsPostJson('/moteur/reglages',Object.assign(cbValues(),{preset:document.getElementById('cbPreset').value,chat:document.getElementById('cbChat').checked}));setPanelStatus('engineStatus','Réglages d’émotion enregistrés.')}catch(e){setPanelStatus('engineStatus','Réglages non enregistrés : '+e.message,true)}},400)}
 function engineRender(){
  const d=engineState;if(!d)return;
- document.querySelectorAll('.engine-pick').forEach(b=>{const on=b.dataset.engine===d.engine;b.setAttribute('aria-checked',on?'true':'false');b.style.borderColor=on?'var(--accent)':'';b.style.color=on?'var(--text)':'';b.style.boxShadow=on?'inset 0 0 0 1px #74b7ff55':'';const info=d.engines.find(x=>x.id===b.dataset.engine);b.textContent=info.name+' · '+(info.commercial?'usage commercial':'non commercial')+(info.installed?'':' (à installer)')});
- const cur=d.engines.find(x=>x.id===d.engine);document.getElementById('engineNote').textContent=cur?cur.licence:'';
+ document.querySelectorAll('.engine-pick').forEach(b=>{const on=b.dataset.engine===d.engine;b.setAttribute('aria-checked',on?'true':'false');b.style.borderColor=on?'var(--accent)':'';b.style.color=on?'var(--text)':'';b.style.boxShadow=on?'inset 0 0 0 1px #74b7ff55':'';const info=d.engines.find(x=>x.id===b.dataset.engine);b.textContent=info.name+' · '+(info.commercial?'usage commercial':'non commercial')+(info.installed?'':' (à installer)');b.disabled=info.allowed===false;b.title=info.allowed===false?'Licence commerciale cochée en haut de cette fenêtre : ce moteur est non commercial.':''});
+ const cur=d.engines.find(x=>x.id===d.engine);document.getElementById('engineNote').textContent=d.blocked?d.blocked:(cur?cur.licence:'');
  const cb=d.chatterbox,panel=document.getElementById('cbPanel');panel.classList.toggle('hidden',d.engine!=='chatterbox');
  const ps=document.getElementById('cbPreset');if(!ps.options.length){cb.presets.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;ps.append(o)});const o=document.createElement('option');o.value='perso';o.textContent='Personnalisé';ps.append(o)}
  const lg=document.getElementById('cbLang');if(!lg.options.length){cb.languages.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name.charAt(0).toUpperCase()+l.name.slice(1);lg.append(o)})}
  ps.value=cb.preset;lg.value=cb.language;cbSetSliders(cb);document.getElementById('cbChat').checked=!!cb.chat;cbHint()}
+document.addEventListener('jarvis-licence',()=>{try{engineRefresh()}catch(e){}});
 async function engineRefresh(){try{const r=await fetch(BASE+'/moteur');const d=await r.json();if(!r.ok)throw new Error(d.error||'Moteur de voix indisponible');engineState=d;engineRender()}catch(e){setPanelStatus('engineStatus','Moteur de voix : '+e.message,true)}}
 document.querySelectorAll('.engine-pick').forEach(b=>b.addEventListener('click',async()=>{
  const want=b.dataset.engine;if(engineState&&engineState.engine===want)return;
