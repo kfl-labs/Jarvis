@@ -2335,7 +2335,7 @@ class V829(unittest.TestCase):
     def test_page_and_button(self):
         page = self.req("GET", "/")[1].decode()
         self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal — XTTS et Chatterbox, clonage sur demande", page)
-        self.assertIn("Module · V1.10.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
+        self.assertIn("Module · V1.11.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
 
     def test_core_page_has_no_dangling_references(self):
         import re as _re
@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.81.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.82.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -17186,7 +17186,7 @@ class V08660RoutageEtPages(unittest.TestCase):
     # ---- routage du chat
     def test_01_les_modules_sont_charges(self):
         self.assertEqual({k: v["state"] for k, v in J._MODULES.items()}, {"ecran": "ok", "fichiers": "ok", "atelier_coupe": "ok", "studio_audio": "ok", "studio_vocal": "ok"})
-        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.3.0", "studio_audio": "1.6.0", "studio_vocal": "1.10.0"})
+        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.3.0", "studio_audio": "1.6.0", "studio_vocal": "1.11.0"})
 
     def test_02_chaque_phrase_va_au_bon_module(self):
         A = self.A
@@ -17331,23 +17331,15 @@ class V08660RoutageEtPages(unittest.TestCase):
             self.assertIn("Séparation · " + n, txt)
         self.assertEqual(txt.count("Voix seule"), 3, txt); self.assertEqual(txt.count("_(Instrumental).wav"), 3, txt); self.assertEqual(txt.count("_(Vocals).wav"), 3, txt); self.assertEqual(self.errors, [])
 
-    def test_08_studio_vocal_carnet_dans_la_page(self):
+    def test_08_le_carnet_n_est_plus_dans_studio_vocal_mais_dans_les_parametres(self):
         page = self.open_page()
-        _orig_wait = page.wait_for_function
-        def _wait(js, **kw):
-            try:
-                return _orig_wait(js, **kw)
-            except Exception as exc:
-                raise AssertionError('attente : ' + js + ' | statut=' + page.inner_text('#carnetStatus') + ' | liste=' + page.inner_text('#carnetList') + ' | erreurs=' + str(self.errors))
-        page.wait_for_function = _wait
-        page.click('[data-mod="studio_vocal"]'); page.wait_for_selector("#mod_modal_studio_vocal:not(.hidden)"); page.wait_for_selector("#carnetList")
-        page.fill("#carnetMot", "Armoury Crate"); page.fill("#carnetDit", "armourie crète"); page.fill("#carnetEnt", "armori crète ; armorie crête")
-        page.click("#carnetAdd"); page.wait_for_function("()=>document.getElementById('carnetList').innerText.includes('Armoury Crate')")
-        self.assertIn("se lit « armourie crète »", page.inner_text("#carnetList")); self.assertIn("relu depuis le fichier", page.inner_text("#carnetStatus"))
-        page.fill("#carnetTry", "Ouvre Armoury Crate"); page.click("#carnetTryBtn")
-        page.wait_for_function("()=>document.getElementById('carnetTryOut').innerText.includes('Lu à voix haute')")
-        self.assertIn("Ouvre armourie crète", page.inner_text("#carnetTryOut"))
-        page.click('#carnetList .voice-item:has-text("Armoury Crate") button:has-text("Retirer")'); page.wait_for_function("()=>!document.getElementById('carnetList').innerText.includes('Armoury Crate')")
+        page.click('[data-mod="studio_vocal"]'); page.wait_for_selector("#mod_modal_studio_vocal:not(.hidden)")
+        self.assertEqual(page.locator("#carnetCard").count(), 0); self.assertEqual(page.locator("#carnetList").count(), 0)
+        page.evaluate("document.querySelectorAll('[id^=\"mod_modal_\"]').forEach(m=>m.classList.add('hidden'))")
+        page.click("#settingsButton"); page.wait_for_selector("#setCarnet", state="visible"); page.click("#setCarnet")
+        page.wait_for_selector("#cnMot", state="visible"); self.assertTrue(page.locator("#settingsModal.hidden").count() == 1)
+        page.fill("#cnMot", "Armoury Crate"); page.fill("#cnDit", "armourie crète"); page.fill("#cnEnt", "armori crète ; armorie crête"); page.click("#cnAdd")
+        page.wait_for_function("()=>document.body.innerText.includes('se lit « armourie crète »')")
         self.assertEqual(self.errors, [])
 
     def test_09_atelier_de_coupe_page_sans_erreur(self):
@@ -23216,7 +23208,7 @@ class V08750CarnetServeur(unittest.TestCase):
         self.assertEqual((code, payload["removed"], [e["mot"] for e in payload["entries"]]), (200, True, ["Alpha"]))
 
     def test_04_version_du_module(self):
-        self.assertEqual(self.V.MODULE["version"], "1.10.0")
+        self.assertEqual(self.V.MODULE["version"], "1.11.0")
 
 
 class V08750CarnetOnglet(unittest.TestCase):
@@ -23256,7 +23248,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -24792,6 +24784,9 @@ class V08790PageMoteur(unittest.TestCase):
         folder = VM.VOICE_PROFILES_ROOT / "voix-test"; folder.mkdir(parents=True)
         (folder / "profile.json").write_text(json.dumps({"name": "Voix test", "created_at": "2026-12-01"}), encoding="utf-8")
         (folder / "extrait_01.wav").write_bytes(_fake_wav())
+        folder2 = VM.VOICE_PROFILES_ROOT / "voix-test-cb"; folder2.mkdir(parents=True)               # V8.82 : chaque moteur a sa propre voix
+        (folder2 / "profile.json").write_text(json.dumps({"name": "Voix test", "moteur": "chatterbox", "created_at": "2026-12-01"}), encoding="utf-8")
+        (folder2 / "extrait_01.wav").write_bytes(_fake_wav())
         VM.TTS_PYTHON.parent.mkdir(parents=True, exist_ok=True); VM.TTS_PYTHON.write_bytes(b"x")          # XTTS « installé » (sans cela la page écrit « à installer »)
         self.sent = []
         outer = self
@@ -24921,7 +24916,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
 
 
 # =====================================================================================================================================
@@ -25386,7 +25381,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.81.0")
+        self.assertEqual(J.VERSION, "8.82.0")
 
 
 class V08800PageLicence(unittest.TestCase):
@@ -25618,8 +25613,9 @@ class V0881Installateurs(unittest.TestCase):
     def test_02_les_petits_installateurs_ecrivent_leur_resultat_dans_le_meme_journal(self):
         for name in ("Installer_ffmpeg.bat", "Installer_lecture_PDF.bat", "Installer_Chatterbox.bat"):
             self.assertIn("jarvis_installation.log", self.read(name), name)
-        self.assertIn("Tee-Object", self.read("Installer_lecture_PDF.bat"), "la sortie de pip reste affichée ET gardée")
-        self.assertIn("exit $LASTEXITCODE", self.read("Installer_lecture_PDF.bat"), "le code d'erreur de pip n'est pas perdu")
+        pdf = self.read("Installer_lecture_PDF.bat")
+        self.assertNotIn("Tee-Object", pdf, "V8.82 : Tee-Object écrivait en UTF-16 et faisait une fausse alerte PowerShell")
+        self.assertIn('>> "%LOG%" 2>&1', pdf, "la sortie de pip va dans le journal en texte simple"); self.assertIn("if errorlevel 1 goto echec", pdf, "le code d'erreur de pip n'est pas perdu")
 
 
 class V0881PageDrop(unittest.TestCase):
@@ -25705,3 +25701,79 @@ class V0881PageDrop(unittest.TestCase):
         c = self.page.evaluate("""() => { const m = document.querySelector('[id^="mod_modal_"]:not(.hidden)'); return {inputs: [...m.querySelectorAll('input[type=file]')].map(i => i.files.length), note: !!m.querySelector('.drop-note')} }""")
         self.assertFalse(c["note"], "le cœur ne doit pas ajouter son message quand le module a déjà géré le dépôt")
         self.assertEqual([n for n in c["inputs"] if n], [], "le cœur ne doit pas remplir un champ fichier déjà géré par le module")
+
+
+class V0882VoixParMoteur(V08800StudioVocal):
+    """V8.82 : les voix sont rangées par moteur (XTTS / Chatterbox), la copie est volontaire, une voix du mauvais moteur n'est jamais lue."""
+
+    def voices(self):
+        return json.loads(self.req("GET", "/api/mod/studio_vocal/voices")[1])["voices"]
+
+    def test_01_une_voix_sans_etiquette_est_une_voix_xtts_et_n_apparait_pas_avec_chatterbox(self):
+        v = self.voice()                                                    # créée avec le moteur xtts (défaut)
+        meta = self.VM.get_profile_folder(v["id"]) / "profile.json"
+        d = json.loads(meta.read_text(encoding="utf-8")); d.pop("moteur", None); meta.write_text(json.dumps(d), encoding="utf-8")
+        self.assertEqual([x["id"] for x in self.voices()], [v["id"]]); self.assertEqual(self.voices()[0]["engine"], "xtts")
+        self.install_cb(); self.post_json("/moteur", {"engine": "chatterbox"})
+        self.assertEqual(self.voices(), [], "avec Chatterbox, la voix XTTS est cachée")
+        self.post_json("/moteur", {"engine": "xtts"}); self.assertEqual(len(self.voices()), 1)
+
+    def test_02_une_voix_creee_avec_chatterbox_est_etiquetee_chatterbox_et_cachee_sous_xtts(self):
+        self.install_cb(); self.post_json("/moteur", {"engine": "chatterbox"})
+        v = self.voice()
+        self.assertEqual(json.loads((self.VM.get_profile_folder(v["id"]) / "profile.json").read_text(encoding="utf-8"))["moteur"], "chatterbox")
+        self.assertEqual([x["id"] for x in self.voices()], [v["id"]])
+        self.post_json("/moteur", {"engine": "xtts"}); self.assertEqual(self.voices(), [])
+
+    def test_03_copier_vers_chatterbox_cree_une_copie_etiquetee_et_laisse_l_original(self):
+        v = self.voice(); self.install_cb()
+        st, data = self.post_json("/voices/copy", {"voice_id": v["id"]}); self.assertEqual(st, 201, data)
+        new = json.loads(data)["copied"]; self.assertNotEqual(new, v["id"])
+        folder = self.VM.get_profile_folder(new)
+        self.assertTrue((folder / "reference_01.wav").is_file()); self.assertTrue(self.VM.get_profile_folder(v["id"]).is_dir(), "l'original reste")
+        meta = json.loads((folder / "profile.json").read_text(encoding="utf-8")); self.assertEqual(meta["moteur"], "chatterbox"); self.assertIn("(Chatterbox)", meta["name"])
+        self.assertEqual([x["id"] for x in self.voices()], [v["id"]], "sous XTTS, seule la voix XTTS est visible")
+        st, data = self.post_json("/voices/copy", {"voice_id": new}); self.assertEqual(st, 400, "une voix Chatterbox ne se recopie pas")
+        st, data = self.post_json("/voices/copy", {"voice_id": "../x"}); self.assertEqual(st, 404)
+
+    def test_04_une_voix_du_mauvais_moteur_n_est_jamais_lue(self):
+        v = self.voice(); self.install_cb(); self.post_json("/moteur", {"engine": "chatterbox"})
+        with unittest.mock.patch.object(self.VM.urllib.request, "urlopen", side_effect=AssertionError("aucune requête ne doit partir")):
+            st, data = self.post_json("/speak", {"text": "Bonjour", "voice_id": v["id"]})
+        self.assertEqual(st, 409); self.assertIn("faite pour XTTS", json.loads(data)["error"]); self.assertIn("copie-la vers Chatterbox", json.loads(data)["error"])
+
+    def test_05_page_bouton_copier_et_note_de_moteur(self):
+        page = self.VM.body_html(); js = self.VM.script_js()
+        self.assertIn("Copier vers Chatterbox", js); self.assertIn("seules les voix du moteur choisi sont montrées", js); self.assertIn("ttsStaleCheck();refreshVoices()", js)
+        self.assertNotIn("carnetCard", page); self.assertIn("⚙ Paramètres", page)
+
+
+class V0882CoeurPhrasesEtCarnet(unittest.TestCase):
+    def test_01_phrases_utiles_liste_de_base_et_fichier_a_completer(self):
+        rows = J.phrases_utiles(); phrases = [r["phrase"] for r in rows]
+        for need in ("Bilan de santé", "Diagnostique-toi", "Qu'est-ce qui est installé ?", "Rapport de diagnostic", "Passe la voix sur Chatterbox"):
+            self.assertIn(need, phrases)
+        self.assertTrue(all(r["groupe"] and r["phrase"] and r["effet"] for r in rows))
+        import tempfile
+        old = J.ROOT; J.ROOT = pathlib.Path(tempfile.mkdtemp())
+        try:
+            self.assertEqual(len(J.phrases_utiles()), len(rows))
+            (J.ROOT / "phrases_utiles.json").write_text(json.dumps([{"groupe": "Mes phrases", "phrase": "Fais le café", "effet": "Test"}, {"phrase": ""}, 5]), encoding="utf-8")
+            self.assertEqual(J.phrases_utiles()[-1]["phrase"], "Fais le café"); self.assertEqual(len(J.phrases_utiles()), len(rows) + 1)
+            (J.ROOT / "phrases_utiles.json").write_text("{pas du json", encoding="utf-8"); self.assertEqual(len(J.phrases_utiles()), len(rows), "fichier cassé : liste de base, pas d'erreur")
+        finally:
+            J.ROOT = old
+
+    def test_02_chaque_phrase_de_la_liste_est_reconnue_par_le_code(self):
+        src = open(os.path.join(os.path.dirname(os.path.abspath(J.__file__)), "jarvis_chat.py"), encoding="utf-8").read().lower()
+        import glob
+        mods = "".join(open(f, encoding="utf-8").read().lower() for f in glob.glob(os.path.join(str(J.MODULES_DIR), "*.py")))
+        for g, p, e in J._PHRASES_BASE:
+            key = re.sub(r"\s+\S+$", "", p.lower()) if len(p) > 25 else p.lower()
+            words = [w for w in re.findall(r"[a-zà-ÿ]{4,}", key)][:2]
+            self.assertTrue(all(w in src or w in mods for w in words), p)
+
+    def test_03_page_bouton_phrases_et_entree_carnet_dans_les_parametres(self):
+        page = J.render_page()
+        self.assertIn("btn.id='phrasesButton'", page); self.assertIn("/api/phrases", page); self.assertIn('id="setCarnet"', page)
+        self.assertLess(page.index("btn.id='phrasesButton'"), page.index("btn.id='ideaButton'"), "le bouton est juste à côté de l'ampoule")

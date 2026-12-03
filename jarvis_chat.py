@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.81.0"
+VERSION = "8.82.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -219,6 +219,8 @@ HTML = r'''<!doctype html>
 <div id="setMeter" style="position:relative;height:16px;background:#151f2d;border:1px solid var(--line);border-radius:8px;overflow:hidden"><div id="setMeterBar" style="height:100%;width:0;background:#55d6a3;transition:width .06s"></div><div id="setMeterThr" style="position:absolute;top:0;bottom:0;width:2px;background:#ffd166"></div></div>
 <div style="font-size:11px;opacity:.7;margin-top:3px">Barre jaune = seuil de détection. Quand la barre verte la dépasse, Jarvis considère que tu parles.</div>
 <div style="display:flex;flex-direction:column;gap:5px;margin-top:10px;font-size:12px"><label><input type="checkbox" id="setNoise"> Suppression du bruit (navigateur)</label><label><input type="checkbox" id="setEcho"> Annulation d'écho (navigateur)</label><label><input type="checkbox" id="setAgc"> Gain automatique du micro (navigateur)</label><label><input type="checkbox" id="setBarge"> Interrompre Jarvis avec ma voix <span style="opacity:.7">(avec des haut-parleurs, Jarvis mesure son écho et s'adapte ; un casque marche mieux ; sans ça, il t'écoute après avoir parlé)</span></label></div>
+<h3 style="margin:16px 0 6px;font-size:14px">📒 Carnet de mots</h3>
+<div style="font-size:12px;margin-bottom:4px">Comment Jarvis prononce et écrit tes mots (lecture à voix haute et dictée). <button class="iconbtn" type="button" id="setCarnet">Ouvrir le carnet de mots</button></div>
 <h3 style="margin:16px 0 6px;font-size:14px">🖥 Interface</h3>
 <div style="display:flex;flex-direction:column;gap:7px;font-size:12px"><label><input type="checkbox" id="setSphere"> Afficher la sphère pendant le mode vocal</label><label>Taille du texte : <select id="setFont" class="select-voice"><option value="0.9">Petite</option><option value="1">Normale</option><option value="1.12">Grande</option><option value="1.25">Très grande</option></select></label></div>
 </div></div>
@@ -226,6 +228,32 @@ HTML = r'''<!doctype html>
 <div class="composer-wrap"><div id="attachBar" class="attach-bar hidden"></div><form id="chatForm" class="composer"><textarea id="messageInput" rows="1" placeholder="Écris un message à Jarvis… (Entrée pour envoyer)" aria-label="Message"></textarea><button id="attachButton" class="iconbtn" type="button" title="Joindre un fichier (ou glisse-le dans la page, ou colle-le avec Ctrl+V)" aria-label="Joindre un fichier">📎</button><input id="attachInput" type="file" multiple hidden><button id="micButton" class="iconbtn" type="button" title="Dicter (transcription vocale)">🎤</button><button id="voiceModeButton" class="iconbtn" type="button" title="Activer la conversation vocale" aria-pressed="false">🗣️ Vocal</button><button id="sendButton" class="send" type="submit" title="Envoyer">➤</button></form><div id="attachMsg" class="hint" role="status" aria-live="polite" style="color:#f0b35a"></div><div id="micStatus" class="hint" role="status" aria-live="polite"></div><div id="micWarn" class="hint" role="alert" hidden style="color:#f0b35a"></div><div class="hint">Micro utilisé : <select id="micDevice" aria-label="Micro à utiliser" style="max-width:340px;background:#151f2d;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:11px"><option value="">Par défaut du navigateur</option></select></div><div class="hint">Discussion locale · lecture à voix haute avec la voix choisie (Microsoft ou voix clonée XTTS) · création et gestion des voix dans le Studio vocal.<label id="sphereLabel" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;margin-left:12px;font-size:10px;opacity:.75" title="Affiche une sphère animée, dans une petite fenêtre transparente, pendant le mode vocal. Décoche pour ne pas l'afficher."><input type="checkbox" id="sphereToggle" checked style="width:11px;height:11px;margin:0">Sphère</label></div></div>
 </main></div>
 
+<script>
+(function(){
+  const bar=document.querySelector('.footerbuttons'); if(!bar) return;
+  const btn=document.createElement('button'); btn.id='phrasesButton'; btn.className='iconbtn'; btn.type='button'; btn.textContent='🗝 Phrases';
+  btn.title='Phrases utiles : ce qu’on peut dire à Jarvis et auquel on ne pense pas'; bar.insertBefore(btn, bar.firstChild);
+  let panel=null;
+  const mk=(tag,txt,css)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(css)e.style.cssText=css;return e};
+  const close=()=>{if(panel){panel.remove();panel=null}};
+  btn.addEventListener('click',async()=>{
+    if(panel){close();return}
+    panel=mk('div','','position:fixed;top:64px;right:16px;width:min(520px,94vw);max-height:78vh;overflow:auto;z-index:60;background:var(--panel,#121923);color:var(--text,#e8edf5);border:1px solid var(--line,#2a3647);border-radius:14px;padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:13px');
+    panel.id='phrasesPanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Phrases utiles');
+    const head=mk('div','','display:flex;align-items:center;gap:8px;margin-bottom:8px');head.appendChild(mk('strong','🗝 Phrases utiles','flex:1'));
+    const x=mk('button','✕','background:none;border:0;color:inherit;cursor:pointer;font-size:16px');x.type='button';x.title='Fermer';x.onclick=close;head.appendChild(x);panel.appendChild(head);
+    panel.appendChild(mk('div','Dis ou écris ces phrases à Jarvis. Pour en ajouter : fichier phrases_utiles.json à côté de Jarvis.','opacity:.75;margin-bottom:8px'));
+    document.body.appendChild(panel);
+    try{
+      const r=await fetch('/api/phrases');const d=await r.json();let g='';
+      for(const p of d.phrases||[]){
+        if(p.groupe!==g){g=p.groupe;panel.appendChild(mk('div',g,'margin:10px 0 4px;font-weight:600;color:var(--accent,#7cc4ff)'))}
+        const row=mk('div','','margin:0 0 6px');row.appendChild(mk('div','« '+p.phrase+' »','font-weight:600'));if(p.effet)row.appendChild(mk('div',p.effet,'opacity:.8'));panel.appendChild(row);
+      }
+    }catch(e){panel.appendChild(mk('div','Liste indisponible : '+e.message))}
+  });
+})();
+</script>
 <script>
 (function(){
   const bar=document.querySelector('.footerbuttons'); if(!bar) return;
@@ -940,6 +968,7 @@ async function refreshMicList(){
   }
   $('setTest').addEventListener('click',()=>{tm?stopTest():startTest()});
   const open=()=>{paint();syncMic();modal.classList.remove('hidden')},close=()=>{stopTest();modal.classList.add('hidden')};
+  $('setCarnet').addEventListener('click',()=>{close();if(window.carnetOpen)window.carnetOpen()});
   $('settingsButton').addEventListener('click',open);$('settingsClose').addEventListener('click',close);
   modal.addEventListener('click',e=>{if(e.target===modal)close()});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.classList.contains('hidden'))close()});
@@ -15217,6 +15246,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, modules_cards())
         elif path == "/api/licences":
             self._send(200, licences_public())
+        elif path == "/api/phrases":
+            self._send(200, {"phrases": phrases_utiles()})
         elif path == "/api/queue":
             self._send(200, queue_snapshot())
         elif path == "/api/jobs":
@@ -16289,6 +16320,45 @@ def _v881_write_report(text):
         (ROOT / "jarvis_rapport_diagnostic.txt").write_text(body, encoding="utf-8")
     except Exception as exc:
         _v851_record_error("rapport de diagnostic", exc)
+
+
+# V8.82 : « Phrases utiles » — les phrases qui débloquent quelque chose et auxquelles on ne pense pas naturellement.
+# Liste de base ci-dessous (phrases réellement reconnues par le code) ; on peut la compléter dans phrases_utiles.json, à côté de Jarvis :
+# [{"groupe": "...", "phrase": "...", "effet": "..."}]
+_PHRASES_BASE = (
+    ("Santé et diagnostic", "Bilan de santé", "Résumé de ce qui marche et de ce qui ne marche pas (Ollama, carte graphique, modules, erreurs)."),
+    ("Santé et diagnostic", "Diagnostique-toi", "Le même bilan, avec les erreurs enregistrées récemment."),
+    ("Santé et diagnostic", "Pourquoi es-tu lent ?", "Cherche ce qui ralentit les réponses."),
+    ("Santé et diagnostic", "Pourquoi ce module ne marche pas ?", "Diagnostic ciblé sur le module dont tu parles."),
+    ("Santé et diagnostic", "Qu'est-ce qui est installé ?", "Liste ce qui est installé et ce qui manque, module par module (modèles, ffmpeg, moteurs)."),
+    ("Santé et diagnostic", "Rapport de diagnostic", "Écrit jarvis_rapport_diagnostic.txt (sans ton nom ni tes chemins) à coller pour demander de l'aide."),
+    ("Santé et diagnostic", "Exporte le journal", "Rapport anonymisé du journal d'actions ; « efface le journal » le vide."),
+    ("Voix", "Passe la voix sur Chatterbox", "Choisit le moteur de voix commercial ; « utilise XTTS » revient au moteur non commercial."),
+    ("Voix", "Quel moteur de voix ?", "Dit quel moteur est actif et lequel est installé."),
+    ("Voix", "Langue de la voix en anglais", "Change la langue de Chatterbox (23 langues)."),
+    ("Carnet de mots", "Ouvre le carnet de mots", "Ouvre la page du carnet (aussi dans ⚙ Paramètres et par le bouton 📒)."),
+    ("Carnet de mots", "Prononce ASUS comme azouss", "Apprend comment lire un mot à voix haute."),
+    ("Carnet de mots", "Quand j'entends cuber nétesse, écris Kubernetes", "Corrige un mot que la dictée comprend de travers."),
+    ("Carnet de mots", "Retiens le mot Jarvis", "Ajoute un mot au carnet."),
+    ("Images et documents", "Décris l'image", "Décrit l'image jointe (modèle de vision qwen3-vl:4b requis)."),
+    ("Machine", "Arrête tout", "Arrêt d'urgence de ce que Jarvis est en train de faire (ou touche Échap)."),
+    ("Machine", "Libère la carte graphique tout", "Décharge aussi la dictée et la voix clonée pour rendre la mémoire de la carte."),
+    ("Machine", "Restaure toutes les fenêtres", "Remet les fenêtres réduites (Jarvis n'agrandit pas tout d'un coup)."),
+    ("Lieu", "Ma ville est Nantes", "Donne ou corrige ta ville (météo, carte)."),
+)
+
+
+def phrases_utiles():
+    """Liste de base + phrases ajoutées dans phrases_utiles.json (fichier absent ou invalide = liste de base seule, jamais d'erreur)."""
+    rows = [{"groupe": g, "phrase": p, "effet": e} for g, p, e in _PHRASES_BASE]
+    try:
+        extra = json.loads((ROOT / "phrases_utiles.json").read_text(encoding="utf-8"))
+        for item in extra if isinstance(extra, list) else []:
+            if isinstance(item, dict) and str(item.get("phrase") or "").strip():
+                rows.append({"groupe": str(item.get("groupe") or "Autres")[:60], "phrase": str(item["phrase"])[:200], "effet": str(item.get("effet") or "")[:300]})
+    except (OSError, ValueError):
+        pass
+    return rows
 
 
 _V851_ICON = {"ok": "✔", "attention": "⚠", "probleme": "✘", "info": "•"}

@@ -9,7 +9,8 @@ echo [%date% %time%] Installer_lecture_PDF >> "%LOG%"
 set "PY=%~dp0.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%~dp0venv\Scripts\python.exe"
 if not exist "%PY%" goto sansvenv
-powershell -NoProfile -Command "& '%PY%' -m pip install pypdf==6.17.0 2>&1 | Tee-Object -FilePath '%LOG%' -Append; exit $LASTEXITCODE"
+echo  Installation en cours (quelques secondes, le detail va dans le journal)...
+"%PY%" -m pip install pypdf==6.17.0 >> "%LOG%" 2>&1
 if errorlevel 1 goto echec
 "%PY%" -c "import pypdf; print('pypdf', pypdf.__version__, ': pret')"
 echo.
