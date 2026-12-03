@@ -12,8 +12,9 @@ echo.
 pause
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -Chatterbox %*
 set CODE=%ERRORLEVEL%
+echo [%date% %time%] Installer_Chatterbox : code %CODE% >> "%~dp0jarvis_installation.log"
 echo.
-if "%CODE%"=="0" (echo TERMINE : dans le Studio vocal, choisis Chatterbox sur la ligne du haut.) else (echo ERREUR : l'installation s'est arretee. Copie le texte affiche ci-dessus pour le montrer.)
+if "%CODE%"=="0" (echo TERMINE : dans le Studio vocal, choisis Chatterbox sur la ligne du haut.) else (echo ERREUR : l'installation s'est arretee. Le detail est dans jarvis_installation.log (a cote de ce fichier) : montre-le moi.)
 echo.
 pause
 exit /b %CODE%

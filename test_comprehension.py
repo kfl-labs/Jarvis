@@ -2335,7 +2335,7 @@ class V829(unittest.TestCase):
     def test_page_and_button(self):
         page = self.req("GET", "/")[1].decode()
         self.assertIn('id="mod_btn_studio_vocal"', page); self.assertIn("Studio vocal — XTTS et Chatterbox, clonage sur demande", page)
-        self.assertIn("Module · V1.9.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
+        self.assertIn("Module · V1.10.0", page); self.assertIn('id="ttsMic"', page); self.assertNotIn('id="voiceModal"', page)
 
     def test_core_page_has_no_dangling_references(self):
         import re as _re
@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -3989,7 +3989,7 @@ class V825Photo(unittest.TestCase):
             self.assertIn(needle, html)
         for needle in ("💾 Sauvegarder", "⬇ Télécharger", "/save", "/prepare"):
             self.assertIn(needle, js)
-        self.assertEqual(self.m.MODULE["version"], "2.4.0")
+        self.assertEqual(self.m.MODULE["version"], "2.5.0")
         self.assertIn("window.JarvisDictation", js)
 
     def test_loads_through_real_loader(self):
@@ -4165,13 +4165,13 @@ class V832(unittest.TestCase):
 
     # ---- module et page
     def test_identite_et_self_test(self):
-        self.assertEqual(self.R.MODULE["id"], "studio_retouche"); self.assertEqual(self.R.MODULE["version"], "1.4.0")
+        self.assertEqual(self.R.MODULE["id"], "studio_retouche"); self.assertEqual(self.R.MODULE["version"], "1.5.0")
         self.R.self_test()
-        e = J._MODULES["studio_retouche"]; self.assertEqual((e["state"], e["version"]), ("ok", "1.4.0"))
+        e = J._MODULES["studio_retouche"]; self.assertEqual((e["state"], e["version"]), ("ok", "1.5.0"))
 
     def test_page_et_bouton(self):
         page = J.render_page()
-        self.assertIn("🎨 Studio Retouche photo", page); self.assertIn('id="rtGenerate"', page); self.assertIn("Module · V1.4.0", page)
+        self.assertIn("🎨 Studio Retouche photo", page); self.assertIn('id="rtGenerate"', page); self.assertIn("Module · V1.5.0", page)
 
     def test_aucune_reference_orpheline(self):
         import re
@@ -4193,7 +4193,7 @@ class V832(unittest.TestCase):
 
     def test_titre_studio_photo_renomme(self):
         ph = _photo_module()
-        self.assertEqual(ph.MODULE["name"], "Studio photo génération IA"); self.assertEqual(ph.MODULE["version"], "2.4.0")
+        self.assertEqual(ph.MODULE["name"], "Studio photo génération IA"); self.assertEqual(ph.MODULE["version"], "2.5.0")
 
     # ---- validation
     def test_validation_refus(self):
@@ -4538,7 +4538,7 @@ class V834(unittest.TestCase):
         cls.html, cls.js = cls.R.body_html(), cls.R.script_js()
 
     def test_version(self):
-        self.assertEqual(self.R.MODULE["version"], "1.4.0")
+        self.assertEqual(self.R.MODULE["version"], "1.5.0")
 
     def test_zoom_sur_les_deux_images(self):
         for i in ("rtZoomIn", "rtZoomOut", "rtZoomFit", "rtZoomVal", "rtSrcZoomIn", "rtSrcZoomOut", "rtSrcZoomFit", "rtSrcZoomVal", "rtHand", "rtSrcHand"):
@@ -5310,7 +5310,7 @@ class V0872PhotoResultatDansLeChat(unittest.TestCase):
         jid, outs = self.job("done"); self.m._QCUR[0] = jid
         r = self.m.queue_result(self.ctx, {"titre": "x"}); self.assertIn("[[image:", r); self.assertIn("effacées à la fermeture", r)
         self.m._JOBS[jid]["state"] = "running"; self.assertIsNone(self.m.queue_result(self.ctx, {"titre": "x"}))
-        self.assertEqual(self.m.MODULE["version"], "2.4.0")
+        self.assertEqual(self.m.MODULE["version"], "2.5.0")
 
 
 class V0872TachesEnCoursModules(unittest.TestCase):
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.80.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.81.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -17186,7 +17186,7 @@ class V08660RoutageEtPages(unittest.TestCase):
     # ---- routage du chat
     def test_01_les_modules_sont_charges(self):
         self.assertEqual({k: v["state"] for k, v in J._MODULES.items()}, {"ecran": "ok", "fichiers": "ok", "atelier_coupe": "ok", "studio_audio": "ok", "studio_vocal": "ok"})
-        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.2.4", "studio_audio": "1.5.4", "studio_vocal": "1.9.0"})
+        self.assertEqual({k: v["version"] for k, v in J._MODULES.items() if k in ("atelier_coupe", "studio_audio", "studio_vocal")}, {"atelier_coupe": "1.3.0", "studio_audio": "1.6.0", "studio_vocal": "1.10.0"})
 
     def test_02_chaque_phrase_va_au_bon_module(self):
         A = self.A
@@ -17253,7 +17253,7 @@ class V08660RoutageEtPages(unittest.TestCase):
             self.assertTrue(page.is_visible('[data-mod="%s"]' % mid), mid)
         page.click("#modulesPanelButton"); page.wait_for_selector("#modulesGrid .voice-item")
         self.assertEqual(page.eval_on_selector_all("#modulesGrid [data-card]", "els=>els.map(e=>e.getAttribute('data-card'))"), ["atelier_coupe", "ecran", "fichiers", "studio_audio", "studio_vocal"])
-        self.assertIn("V1.5.4 · ● Prêt", page.inner_text('[data-card="studio_audio"]'))
+        self.assertIn("V1.6.0 · ● Prêt", page.inner_text('[data-card="studio_audio"]'))
         page.fill("#modulesSearch", "silences"); self.assertEqual(page.eval_on_selector_all("#modulesGrid [data-card]", "els=>els.map(e=>e.getAttribute('data-card'))"), ["atelier_coupe"])
         page.fill("#modulesSearch", "zzzz"); self.assertIn("Aucun module ne correspond", page.inner_text("#modulesGrid"))
         page.fill("#modulesSearch", "")
@@ -19203,7 +19203,7 @@ class V0870RetoursDu21Midi(unittest.TestCase):
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: d)["language"], "auto")
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: {"language": "fr"}.get(k, d))["language"], "fr", "le choix explicite reste possible")
         self.assertEqual(A.parse_tool_params("transcription", lambda k, d=None: {"language": ""}.get(k, d))["language"], "auto")
-        self.assertEqual(A.MODULE["version"], "1.5.4")
+        self.assertEqual(A.MODULE["version"], "1.6.0")
         html = A.PAGE if hasattr(A, "PAGE") else open(A.__file__, encoding="utf-8").read()
         self.assertRegex(html, r'<select id="audioTrLang"><option value="auto" selected>')
         for lang in ("fr", "en", "es", "de", "it", "pt", "nl"):
@@ -23216,7 +23216,7 @@ class V08750CarnetServeur(unittest.TestCase):
         self.assertEqual((code, payload["removed"], [e["mot"] for e in payload["entries"]]), (200, True, ["Alpha"]))
 
     def test_04_version_du_module(self):
-        self.assertEqual(self.V.MODULE["version"], "1.9.0")
+        self.assertEqual(self.V.MODULE["version"], "1.10.0")
 
 
 class V08750CarnetOnglet(unittest.TestCase):
@@ -23256,7 +23256,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -24024,7 +24024,7 @@ class V08770VisionModule(unittest.TestCase):
             self.assertTrue(first.search(phrase), phrase)
         for phrase in ("ouvre le navigateur", "lis mon dernier mail", "range mes telechargements"):
             self.assertIsNone(first.search(phrase), phrase)
-        self.assertEqual(self.D.MODULE["version"], "0.3.0"); self.D.self_test()
+        self.assertEqual(self.D.MODULE["version"], "0.4.0"); self.D.self_test()
 
 
 class V08770CoeurVision(unittest.TestCase):
@@ -24921,7 +24921,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
 
 
 # =====================================================================================================================================
@@ -25386,7 +25386,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.80.0")
+        self.assertEqual(J.VERSION, "8.81.0")
 
 
 class V08800PageLicence(unittest.TestCase):
@@ -25492,3 +25492,216 @@ class V08800PageLicence(unittest.TestCase):
         self.assertIn("✅ Accepte les licences commerciales", self.page.inner_text('#modulesGrid [data-card="fichiers"]'))
         self.assertIn("☐ Licence commerciale décochée", self.page.inner_text('#modulesGrid [data-card="studio_vocal"]'))
         self.assertEqual(self.errors, [])
+
+
+# =====================================================================================================================
+# V8.81.0 : journal des erreurs, rapport de diagnostic (« qu'est-ce qui est installé ? »), glisser-déposer sans fuite vers le chat
+# =====================================================================================================================
+class V0881Diagnostic(V08800Base):
+    IDS = ("documents", "atelier_coupe", "studio_vocal", "studio_photo", "studio_retouche", "studio_audio", "navigateur", "fichiers")
+
+    def test_01_les_phrases_qui_demandent_ce_qui_est_installe_donnent_le_rapport(self):
+        for text in ("qu'est-ce qui est installé ?", "Qu'est-ce qui manque ?", "qu'est-ce que je dois installer", "fais le rapport de diagnostic", "dis-moi ce qui est installé", "état des installations"):
+            r = J._v851_route(1, text)
+            self.assertIsNotNone(r, text); self.assertEqual(r[0], "reply"); self.assertIn("Installations", r[1], text)
+        for text in ("le gâteau est installé", "installe le modèle de vision", "qu'est-ce que tu sais faire ?"):
+            r = J._v851_route(1, text)
+            self.assertTrue(r is None or "Installations, module par module" not in r[1], text)
+
+    def test_02_chaque_module_dit_ce_qui_manque_avec_la_commande_qui_repare(self):
+        rows = dict()
+        for name, item in J._v881_hook_lines("installs"):
+            rows.setdefault(name, []).append(item)
+        for need in ("documents", "atelier de coupe", "studio vocal", "studio photo", "retouche photo", "studio audio", "navigateur"):
+            names = [n for n in rows if need.lower() in n.lower()]
+            self.assertEqual(len(names), 1, need + " devrait répondre une fois")
+            for state, text in rows[names[0]]:
+                self.assertIn(state, ("ok", "attention", "probleme", "info")); self.assertTrue(text.strip())
+        self.assertFalse([n for n in rows if "fichiers" in n.lower()], "un module sans installation séparée n'a rien à dire")
+
+    def test_03_le_modele_de_vision_absent_est_signale_avec_la_commande_et_la_taille(self):
+        D = J._MODULES["documents"]["mod"]
+        with unittest.mock.patch.object(D, "vision_status", return_value=(False, "absent")):
+            texts = [t for s, t in D.installs() if s == "probleme"]
+        self.assertEqual(len(texts), 1); self.assertIn("ollama pull qwen3-vl:4b", texts[0]); self.assertIn("3,3 Go", texts[0])
+        with unittest.mock.patch.object(D, "vision_status", return_value=(True, "ok")):
+            self.assertEqual([s for s, t in D.installs() if "vision" in t][0], "ok")
+        with unittest.mock.patch.object(D, "vision_status", return_value=(None, "Ollama ne répond pas")):
+            self.assertEqual([s for s, t in D.installs() if "vision" in t][0], "info")
+
+    def test_04_ffmpeg_et_chatterbox_sans_marque_sont_signales(self):
+        C = J._MODULES["atelier_coupe"]["mod"]
+        with unittest.mock.patch.object(C, "find_ffmpeg", return_value=None):
+            self.assertEqual(C.installs()[0][0], "probleme"); self.assertIn("Installer_ffmpeg.bat", C.installs()[0][1])
+        with unittest.mock.patch.object(C, "find_ffmpeg", return_value="C:/x/ffmpeg.exe"):
+            self.assertEqual(C.installs()[0][0], "ok")
+        V = J._MODULES["studio_vocal"]["mod"]
+        base = self.tmp
+        with unittest.mock.patch.multiple(V, TTS_PYTHON=base / "v" / "p.exe", TTS_PYTHON_GPU=base / "g" / "p.exe", CB_PYTHON=base / "cb" / "p.exe", CB_INSTALL_OK=base / "cb" / "installe.ok"):
+            self.assertEqual([s for s, t in V.installs()], ["probleme", "info"])
+            (base / "cb").mkdir(); (base / "cb" / "p.exe").write_bytes(b"x")
+            self.assertEqual(V.installs()[1][0], "attention"); self.assertIn("installe.ok", V.installs()[1][1])
+            (base / "cb" / "installe.ok").write_text("ok", encoding="utf-8")
+            self.assertEqual(V.installs()[1][0], "ok")
+            self.assertEqual([n for n, p in V.journaux()], ["service XTTS", "service Chatterbox"])
+
+    def test_05_le_rapport_est_ecrit_dans_un_fichier_sans_chemin_ni_nom_personnel(self):
+        fake_root = self.tmp / "racine"; fake_root.mkdir()
+        with unittest.mock.patch.object(J, "ROOT", fake_root), unittest.mock.patch.object(J.Path, "home", return_value=pathlib.PurePosixPath("/home/kevin_test")):
+            J._v881_write_report("chemin /home/kevin_test/IA et dossier kevin_test fin")
+        got = (fake_root / "jarvis_rapport_diagnostic.txt").read_text(encoding="utf-8")
+        self.assertIn("Rapport de diagnostic Jarvis " + J.VERSION, got); self.assertIn("~/IA", got); self.assertIn("<utilisateur>", got)
+        self.assertNotIn("kevin_test", got)
+
+    def test_06_un_journal_avec_erreur_est_signale_un_journal_propre_ou_absent_aussi(self):
+        log = self.tmp / "s.log"
+        log.write_text("démarrage\nTraceback (most recent call last):\nValueError: boom\nfin\n", encoding="utf-8")
+        state, text = J._v881_log_summary("service", log)
+        self.assertEqual(state, "attention"); self.assertIn("boom", text)
+        log.write_text("tout va bien\n", encoding="utf-8"); self.assertEqual(J._v881_log_summary("service", log)[0], "ok")
+        self.assertEqual(J._v881_log_summary("service", self.tmp / "absent.log")[0], "info")
+        self.assertEqual(J._v881_log_summary("service", self.tmp)[0], "info", "un dossier à la place du fichier ne plante pas")
+
+    def test_07_une_erreur_de_module_arrive_dans_le_journal_des_erreurs_et_dans_le_bilan(self):
+        fake_root = self.tmp / "racine2"; fake_root.mkdir()
+        with unittest.mock.patch.object(J, "ROOT", fake_root):
+            ctx = J._module_ctx_for("studio_photo"); self.assertTrue(callable(getattr(ctx, "erreur", None)))
+            ctx.erreur("génération d'image", RuntimeError("CUDA out of memory"))
+            rec = (fake_root / "jarvis_erreurs.jsonl").read_text(encoding="utf-8")
+            self.assertIn("studio_photo", rec); self.assertIn("CUDA out of memory", rec)
+            self.assertIn("mémoire insuffisante", "\n".join(t for s, t in J._v851_probe_errors()))
+
+    def test_08_un_echec_de_generation_est_journalise_par_les_studios_photo_retouche_audio(self):
+        fake_root = self.tmp / "racine3"; fake_root.mkdir(); seen = []
+        class Ctx:
+            def erreur(self, where, exc, extra=None): seen.append((where, str(exc), extra))
+        for mid in ("studio_photo", "studio_retouche"):
+            M = J._MODULES[mid]["mod"]
+            M._record_job_error(Ctx(), "essai", {"id": "j1", "error": "Le moteur n'a produit aucun fichier."})
+        A = J._MODULES["studio_audio"]["mod"]
+        A._record_job_error(Ctx(), "séparation", {"id": "j2", "error": None})
+        self.assertEqual([s[1] for s in seen], ["Le moteur n'a produit aucun fichier."] * 2 + ["erreur inconnue"])
+        A._record_job_error(object(), "séparation", {"id": "j3"})        # un contexte sans erreur() ne plante pas
+        for mid, src in (("studio_photo", "_record_job_error(ctx"), ("studio_retouche", "_record_job_error(ctx"), ("studio_audio", "_record_job_error(_CTX[0]")):
+            self.assertIn(src, pathlib.Path(_MODULES_DIR_REAL, mid + ".py").read_text(encoding="utf-8"), mid)
+
+    def test_09_le_bilan_complet_contient_installations_et_journaux_et_ecrit_le_fichier(self):
+        fake_root = self.tmp / "racine4"; fake_root.mkdir()
+        with unittest.mock.patch.object(J, "ROOT", fake_root):
+            report = J._v851_report("installs")
+        self.assertIn("Installations, module par module :", report); self.assertIn("Journaux (fin de fichier relue) :", report)
+        self.assertLess(report.index("Installations, module par module"), report.index("Modules :") if "Modules :" in report else 10 ** 9, "les installations viennent en premier")
+        self.assertTrue((fake_root / "jarvis_rapport_diagnostic.txt").is_file())
+
+    def test_10_un_module_dont_le_crochet_plante_ne_casse_pas_le_bilan(self):
+        D = J._MODULES["documents"]["mod"]
+        with unittest.mock.patch.object(D, "installs", side_effect=RuntimeError("zut")):
+            rows = J._v881_probe_installs()
+        self.assertTrue(any("vérification impossible" in t for s, t in rows))
+
+
+class V0881Installateurs(unittest.TestCase):
+    """Les installateurs gardent une trace (jarvis_installation.log) : sans elle, un échec d'installation est invisible après coup."""
+    DIR = pathlib.Path(_MODULES_DIR_REAL).parent
+
+    def read(self, name):
+        p = self.DIR / name
+        if not p.is_file(): self.skipTest(name + " n'existe pas dans cette variante")
+        return p.read_text(encoding="utf-8")
+
+    def test_01_install_ps1_ouvre_et_ferme_une_transcription_avec_rotation(self):
+        s = self.read("install.ps1")
+        self.assertIn("Start-Transcript", s); self.assertIn("Stop-Transcript", s); self.assertIn("jarvis_installation.log", s)
+        self.assertIn(".old", s, "le journal ne grossit pas sans fin")
+        self.assertLess(s.index("Start-Transcript"), s.index("function Say"), "ouvert avant la première sortie")
+
+    def test_02_les_petits_installateurs_ecrivent_leur_resultat_dans_le_meme_journal(self):
+        for name in ("Installer_ffmpeg.bat", "Installer_lecture_PDF.bat", "Installer_Chatterbox.bat"):
+            self.assertIn("jarvis_installation.log", self.read(name), name)
+        self.assertIn("Tee-Object", self.read("Installer_lecture_PDF.bat"), "la sortie de pip reste affichée ET gardée")
+        self.assertIn("exit $LASTEXITCODE", self.read("Installer_lecture_PDF.bat"), "le code d'erreur de pip n'est pas perdu")
+
+
+class V0881PageDrop(unittest.TestCase):
+    """Le glisser-déposer dans un VRAI Chromium : le chat reçoit un fichier déposé sur le chat, un module reçoit un fichier déposé sur lui."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise unittest.SkipTest("Playwright absent")
+        import tempfile, http.server
+        cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_droppage_"))
+        mods = cls.tmp / "modules"; mods.mkdir()
+        for mid in ("atelier_coupe", "fichiers", "studio_retouche"):
+            copy_isolated(os.path.join(_MODULES_DIR_REAL, mid + ".py"), mods / (mid + ".py"))
+        cls.saved = (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS, J.LICENCES_PATH)
+        J.MODULES_DIR = mods; J.DB_PATH = cls.tmp / "t.sqlite3"; J.init_db(); J.Handler.log_message = lambda self, *a, **k: None
+        J.LICENCES_PATH = cls.tmp / "jarvis_licences.json"
+        J._MODULES.clear(); J.modules_load_all()
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler)
+        port = cls.server.server_address[1]
+        J.ALLOWED_HOSTS = {"127.0.0.1:%d" % port}; J.ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % port}
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d/" % port
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as exc:
+            cls.pw.stop(); raise unittest.SkipTest("Chromium ne démarre pas : " + str(exc))
+
+    @classmethod
+    def tearDownClass(cls):
+        for step in (lambda: cls.browser.close(), lambda: cls.pw.stop(), lambda: cls.server.shutdown(), lambda: cls.server.server_close()):
+            try: step()
+            except Exception: pass
+        (J.MODULES_DIR, J.DB_PATH, J.Handler.log_message, J.ALLOWED_HOSTS, J.ALLOWED_ORIGINS, J.LICENCES_PATH) = cls.saved
+        J._MODULES.clear(); shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        self.uploads = []
+        self.page = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(self.page.close)
+        self.page.on("request", lambda r: self.uploads.append(r.url) if "documents/upload" in r.url else None)
+        self.page.goto(self.base); self.page.wait_for_selector("#messageInput")
+
+    def open_mod(self, mid):
+        self.page.click('[data-mod="%s"]' % mid); self.page.wait_for_selector("#mod_modal_%s:not(.hidden)" % mid); time.sleep(0.4)
+
+    DROP = """([sel, name, type]) => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([1,2,3,4])], name, {type: type}));
+      const t = document.querySelector(sel); const o = {dataTransfer: dt, bubbles: true, cancelable: true};
+      t.dispatchEvent(new DragEvent('dragenter', o)); t.dispatchEvent(new DragEvent('dragover', o));
+      const ov = document.getElementById('dropOverlay'); const shown = !ov.classList.contains('hidden');
+      t.dispatchEvent(new DragEvent('drop', o)); return {overlay: shown, hiddenAfter: ov.classList.contains('hidden')}; }"""
+
+    def test_01_un_fichier_depose_sur_le_chat_part_dans_le_chat(self):
+        r = self.page.evaluate(self.DROP, ["#messageInput", "note.txt", "text/plain"])
+        self.assertTrue(r["overlay"], "le cadre de dépôt du chat s'affiche"); self.assertTrue(r["hiddenAfter"])
+        time.sleep(1.5); self.assertEqual(len(self.uploads), 1, "le chat a tenté d'attacher le fichier")
+
+    def test_02_un_fichier_depose_sur_un_module_va_dans_son_champ_fichier_pas_dans_le_chat(self):
+        self.open_mod("atelier_coupe")
+        r = self.page.evaluate(self.DROP, ["#mod_modal_atelier_coupe .modal-panel", "chanson.mp3", "audio/mpeg"])
+        self.assertFalse(r["overlay"], "pas de cadre de dépôt du chat par-dessus un module"); time.sleep(1.0)
+        self.assertEqual(self.page.evaluate("document.getElementById('cpFile').files.length"), 1)
+        self.assertEqual(self.page.evaluate("document.getElementById('cpFile').files[0].name"), "chanson.mp3")
+        self.assertEqual(self.uploads, [], "rien n'est parti vers le chat")
+
+    def test_03_un_type_refuse_par_le_champ_est_dit_et_ne_part_nulle_part(self):
+        self.open_mod("atelier_coupe")
+        self.page.evaluate(self.DROP, ["#mod_modal_atelier_coupe .modal-panel", "image.png", "image/png"]); time.sleep(0.6)
+        self.assertEqual(self.page.evaluate("document.getElementById('cpFile').files.length"), 0)
+        self.assertIn("pas accepté", self.page.inner_text("#mod_modal_atelier_coupe .drop-note")); self.assertEqual(self.uploads, [])
+
+    def test_04_un_module_sans_champ_fichier_explique_et_ne_prend_pas_le_fichier_pour_le_chat(self):
+        self.open_mod("fichiers")
+        self.page.evaluate(self.DROP, ["#mod_modal_fichiers .modal-panel", "x.mp3", "audio/mpeg"]); time.sleep(0.6)
+        self.assertIn("n’accepte pas de fichier déposé", self.page.inner_text("#mod_modal_fichiers .drop-note")); self.assertEqual(self.uploads, [])
+
+    def test_05_le_studio_retouche_gere_son_depot_sans_fuite_vers_le_chat(self):
+        self.open_mod("studio_retouche")
+        r = self.page.evaluate(self.DROP, ["#rtRoot", "photo.png", "image/png"]); time.sleep(1.2)
+        self.assertFalse(r["overlay"]); self.assertEqual(self.uploads, [], "avant V8.81 l'image partait aussi dans le chat")
+        c = self.page.evaluate("""() => { const m = document.querySelector('[id^="mod_modal_"]:not(.hidden)'); return {inputs: [...m.querySelectorAll('input[type=file]')].map(i => i.files.length), note: !!m.querySelector('.drop-note')} }""")
+        self.assertFalse(c["note"], "le cœur ne doit pas ajouter son message quand le module a déjà géré le dépôt")
+        self.assertEqual([n for n in c["inputs"] if n], [], "le cœur ne doit pas remplir un champ fichier déjà géré par le module")

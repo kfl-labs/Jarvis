@@ -61,6 +61,13 @@ $ErrorActionPreference = "Stop"
 $env:PYTHONIOENCODING = "utf-8"
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $Racine = $PSScriptRoot
+# V8.81 : tout ce qui s'affiche est aussi garde dans jarvis_installation.log (a cote de ce fichier) pour pouvoir diagnostiquer apres coup.
+$JournalInstall = Join-Path $PSScriptRoot "jarvis_installation.log"
+try {
+    if ((Test-Path $JournalInstall) -and ((Get-Item $JournalInstall).Length -gt 2MB)) { Move-Item -Force $JournalInstall "$JournalInstall.old" }
+    Start-Transcript -Path $JournalInstall -Append | Out-Null
+    Write-Host "(journal de cette installation : $JournalInstall)"
+} catch { }
 $Venv = Join-Path $Racine ".venv"
 $VenvPy = Join-Path $Venv "Scripts\python.exe"
 if ($Tout) { $Navigateur = $true; $Voix = $true; $Audio = $true; $Photo = $true; $Retouche = $true; $Raccourci = $true }
@@ -568,6 +575,7 @@ foreach ($sous in @("tmp", "pip")) { Remove-Item -LiteralPath (Join-Path $dossie
 Say "5/6  Controle"
 Run $VenvPy @((Join-Path $Racine "jarvis_config.py"), "--show")
 Say "6/6  Termine"
+try { Stop-Transcript | Out-Null } catch { }
 Ok "Lance Jarvis avec Demarrer_Jarvis.bat (ou : powershell -File .\start_jarvis.ps1), puis ouvre http://127.0.0.1:8765"
 Info "Controle a tout moment : powershell -ExecutionPolicy Bypass -File .\install.ps1 -Verifier"
 if ($StudiosEnEchec.Count -gt 0) { Warn ("Studios dont l'installation a echoue : " + ($StudiosEnEchec -join ", ") + " - relance install.ps1 avec leur option une fois le probleme corrige.") }

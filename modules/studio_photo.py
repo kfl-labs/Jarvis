@@ -21,7 +21,7 @@ import subprocess
 import threading
 import time
 
-MODULE = {"id": "studio_photo", "name": "Studio photo génération IA", "icon": "🖼", "version": "2.4.0"}
+MODULE = {"id": "studio_photo", "name": "Studio photo génération IA", "icon": "🖼", "version": "2.5.0"}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"alternatives": True, "dynamique": True, "composants": [
         {"id": "sdxl-base", "nom": "Stable Diffusion XL base 1.0", "licence": "CreativeML Open RAIL++-M", "commercial": "condition",
@@ -836,12 +836,24 @@ def _run(job, ctx):
         job["progress"] = ""
         _save(job)
 
+def _record_job_error(ctx, where, job):
+    """V8.81 : une génération ou un traitement en échec est aussi écrit dans le journal des erreurs (« diagnostique-toi »)."""
+    try:
+        fn = getattr(ctx, "erreur", None)
+        if callable(fn):
+            fn(where, RuntimeError(str(job.get("error") or "erreur inconnue")[:400]), {"job": str(job.get("id"))})
+    except Exception:
+        pass
+
+
 
 def _run_guarded(job, ctx):
     try:
         _run(job, ctx)
     finally:
         _gpu_release("studio_photo")
+        if job.get("state") == "error":
+            _record_job_error(ctx, "génération d'image", job)
 
 
 def _start(request, ctx):
@@ -1344,6 +1356,20 @@ def shutdown(ctx):
         except OSError:
             pass
     _wipe_temp()
+
+
+def installs():
+    """V8.81 : ce qui est installé pour ce module."""
+    rows = []
+    if PHOTO_PY.is_file():
+        rows.append(("ok", "moteur d'image (environnement Python) installé."))
+    else:
+        rows.append(("probleme", "moteur d'image absent : install.ps1 -Photo (ou Installer_Jarvis.bat, option photo)."))
+    if (PHOTO_MODEL_DIR / "model_index.json").is_file():
+        rows.append(("ok", "modèle Stable Diffusion XL base 1.0 présent."))
+    else:
+        rows.append(("probleme", "modèle Stable Diffusion XL base 1.0 absent : install.ps1 -Photo le télécharge (plusieurs Go)."))
+    return rows
 
 
 def self_test():

@@ -20,7 +20,7 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "studio_audio", "name": "Studio audio", "icon": "🎚", "version": "1.5.4",
+MODULE = {"id": "studio_audio", "name": "Studio audio", "icon": "🎚", "version": "1.6.0",
           "title": "Studio audio — séparer, transcrire, nettoyer", "max_body": 150 * 1024 * 1024 + 65536}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"composants": [
@@ -411,6 +411,16 @@ def _audio_sep_run_once(engine, input_path, outdir):
     return code, tail, ("" if fell_back else ("directml" if seen & {"dmlexecutionprovider", "directml"}
                                               else "cuda" if "cudaexecutionprovider" in seen else ""))
 
+def _record_job_error(ctx, where, job):
+    """V8.81 : une génération ou un traitement en échec est aussi écrit dans le journal des erreurs (« diagnostique-toi »)."""
+    try:
+        fn = getattr(ctx, "erreur", None)
+        if callable(fn):
+            fn(where, RuntimeError(str(job.get("error") or "erreur inconnue")[:400]), {"job": str(job.get("id"))})
+    except Exception:
+        pass
+
+
 
 def _audio_sep_worker(job, input_path, outdir):
     _SEP_JOB[0] = job
@@ -532,6 +542,8 @@ def _audio_sep_worker(job, input_path, outdir):
         job["state"] = "error"
     finally:
         _SEP_JOB[0] = None
+        if job.get("state") == "error":
+            _record_job_error(_CTX[0], "séparation voix / instrumental", job)
         job["step"] = ""
         job["elapsed_s"] = round(time.monotonic() - job["started"], 1)
         try:
@@ -1309,6 +1321,8 @@ def _audio_tool_worker(job, tool, source, params, outdir, delete_source):
         job["state"] = "error"
     finally:
         job["elapsed_s"] = round(time.monotonic() - job["started"], 1)
+        if job.get("state") == "error":
+            _record_job_error(_CTX[0], "traitement audio", job)
         for leftover in ("_travail.wav", "_debruitee.wav"):
             try:
                 (Path(outdir) / leftover).unlink()
@@ -1955,6 +1969,20 @@ def handle(method, sub, query, body, ctx):
         except ValueError as exc:
             return 400, {"error": str(exc)}, None
     return 404, {"error": "Introuvable."}, None
+
+
+def installs():
+    """V8.81 : ce qui est installé pour ce module."""
+    rows = []
+    if AUDIO_SEP_EXE.is_file() or AUDIO_SEP_EXE_GPU.is_file():
+        rows.append(("ok", "moteur de séparation installé (" + ("carte graphique" if AUDIO_SEP_EXE_GPU.is_file() else "processeur") + ")."))
+    else:
+        rows.append(("probleme", "moteur de séparation absent : install.ps1 -Audio."))
+    if (AUDIO_SEP_MODELS / AUDIO_SEP_MODEL).is_file():
+        rows.append(("ok", "modèle de séparation " + AUDIO_SEP_MODEL + " présent."))
+    else:
+        rows.append(("attention", "modèle de séparation " + AUDIO_SEP_MODEL + " absent : il se télécharge à la première séparation (ou install.ps1 -Audio)."))
+    return rows
 
 
 def self_test():

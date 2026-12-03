@@ -28,7 +28,7 @@ import subprocess
 import threading
 import time
 
-MODULE = {"id": "studio_retouche", "name": "Studio Retouche photo", "icon": "🎨", "version": "1.4.0", "max_body": 48 * 1024 * 1024}
+MODULE = {"id": "studio_retouche", "name": "Studio Retouche photo", "icon": "🎨", "version": "1.5.0", "max_body": 48 * 1024 * 1024}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"alternatives": True, "dynamique": True, "declarations_de": "studio_photo", "composants": [
         {"id": "inpaint", "nom": "Stable Diffusion XL inpainting 0.1 (moteur de retouche dédié)", "licence": "CreativeML Open RAIL++-M", "commercial": "condition",
@@ -950,12 +950,24 @@ def _run(job, ctx):
         job["progress"] = ""
         _save(job)
 
+def _record_job_error(ctx, where, job):
+    """V8.81 : une génération ou un traitement en échec est aussi écrit dans le journal des erreurs (« diagnostique-toi »)."""
+    try:
+        fn = getattr(ctx, "erreur", None)
+        if callable(fn):
+            fn(where, RuntimeError(str(job.get("error") or "erreur inconnue")[:400]), {"job": str(job.get("id"))})
+    except Exception:
+        pass
+
+
 
 def _run_guarded(job, ctx):
     try:
         _run(job, ctx)
     finally:
         _gpu_release("studio_retouche")
+        if job.get("state") == "error":
+            _record_job_error(ctx, "retouche", job)
 
 
 def _start(request, ctx):
@@ -1183,6 +1195,13 @@ def _tiny_png(width, height):
         return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
     raw = b"".join(b"\x00" + b"\x00\x00\x00" * width for _ in range(height))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def installs():
+    """V8.81 : ce qui est installé pour ce module."""
+    if inpaint_installed():
+        return [("ok", "moteur de retouche dédié (SDXL inpainting 0.1) installé.")]
+    return [("attention", "moteur de retouche dédié absent : install.ps1 -Retouche (en attendant, un de tes modèles de style est utilisé, résultat moins cohérent).")]
 
 
 def self_test():
