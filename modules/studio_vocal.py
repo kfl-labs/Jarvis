@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-MODULE = {"id": "studio_vocal", "name": "Studio vocal", "icon": "🎙", "version": "1.9.0",
+MODULE = {"id": "studio_vocal", "name": "Studio vocal", "icon": "🎙", "version": "1.10.0",
           "title": "Studio vocal — XTTS et Chatterbox, clonage sur demande", "max_body": 150 * 1024 * 1024 + 65536}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"alternatives": True, "composants": [
@@ -1806,6 +1806,26 @@ def handle(method, sub, query, body, ctx):
             return _speak(data)
         return {"/voices/create": _create_profile, "/voices/rename": _rename_profile, "/voices/delete": _delete_profile, "/voices/refs/delete": _delete_ref}[sub](data)
     return 404, {"error": "Introuvable."}, None
+
+
+def installs():
+    """V8.81 : ce qui est installé pour ce module (bilan « qu'est-ce qui est installé ? »)."""
+    rows = []
+    if TTS_PYTHON.is_file() or TTS_PYTHON_GPU.is_file():
+        rows.append(("ok", "moteur XTTS installé (" + ("carte graphique" if TTS_PYTHON_GPU.is_file() else "processeur") + ")."))
+    else:
+        rows.append(("probleme", "moteur XTTS absent : lance Installer_Jarvis.bat (option voix)."))
+    if CB_PYTHON.is_file() and CB_INSTALL_OK.is_file():
+        rows.append(("ok", "Chatterbox installé et chargé une fois avec succès (marque installe.ok présente)."))
+    elif CB_PYTHON.is_file():
+        rows.append(("attention", "Chatterbox : l'environnement existe mais la marque installe.ok manque, l'installation ne s'est pas terminée : relance Installer_Chatterbox.bat."))
+    else:
+        rows.append(("info", "Chatterbox absent (facultatif, licence MIT) : Installer_Chatterbox.bat, environ 8 à 12 Go."))
+    return rows
+
+
+def journaux():
+    return [("service XTTS", TTS_LOG_PATH), ("service Chatterbox", CB_LOG_PATH)]
 
 
 def self_test():

@@ -34,7 +34,7 @@ try:
 except Exception:
     _CFG = None
 
-MODULE = {"id": "documents", "name": "Documents", "icon": "📎", "version": "0.3.0",
+MODULE = {"id": "documents", "name": "Documents", "icon": "📎", "version": "0.4.0",
           "title": "Documents — fichiers joints au chat, images et recherche dans leur contenu", "max_body": 40 * 1024 * 1024 + 65536,
           "chat_first": r"\bmodele (?:de )?vision\b|\b(?:lire|voir|regarder|comprendre|analyser) (?:les |mes |des )?images?\b|\blecture (?:des )?images\b|\bvision (?:est[ -]elle )?(?:installee|prete|active)\b"}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
@@ -948,6 +948,31 @@ def handle(method, sub, query, body, ctx):
         ext = Path(card["name"]).suffix.lower()
         return 200, raw, {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp"}.get(ext, "application/octet-stream")
     return 404, {"error": "Introuvable."}, None
+
+
+def installs():
+    """V8.81 : ce qui est installé pour ce module."""
+    rows = []
+    try:
+        ok, msg = vision_status(2)
+    except Exception as exc:
+        ok, msg = None, "vérification impossible (" + type(exc).__name__ + ")."
+    model = vision_model()
+    if ok:
+        rows.append(("ok", "modèle de vision « " + model + " » installé : je peux décrire les images."))
+    elif ok is None:
+        rows.append(("info", "modèle de vision « " + model + " » : je ne peux pas le vérifier, " + msg))
+    else:
+        size = VISION_SIZES_GB.get(model)
+        rows.append(("probleme", "modèle de vision « " + model + " » ABSENT : je ne peux pas décrire les images. Commande : ollama pull " + model
+                     + (" (environ " + str(size).replace(".", ",") + " Go)" if size else "") + ", ou dis « installe le modèle de vision »."))
+    try:
+        import importlib.util as _iu
+        have_pdf = _iu.find_spec("pypdf") is not None
+    except Exception:
+        have_pdf = False
+    rows.append(("ok", "lecture des PDF (pypdf) installée.") if have_pdf else ("attention", "lecture des PDF absente : lance Installer_lecture_PDF.bat."))
+    return rows
 
 
 def self_test():

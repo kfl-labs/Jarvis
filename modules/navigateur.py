@@ -47,7 +47,7 @@ import threading
 import time
 import unicodedata
 
-MODULE = {"id": "navigateur", "name": "Navigateur", "icon": "🧭", "version": "0.7.2",
+MODULE = {"id": "navigateur", "name": "Navigateur", "icon": "🧭", "version": "0.8.0",
           "chat_first": r"\b(?:navigateur|chromium|youtube|wikipedia)\b|\bcaptchas?\b|\bverification (?:faite|resolue|terminee)\b|\bprends? la main\b|\bmode manuel\b|\b(?:moteurs? de recherche)\b|\b(?:explore|explorer|parcours|cartographie)\b.*\b(?:site|plan)\b|\b(?:emmene|guide)[- ]moi\b|\b(?:reprends|reprendre|poursuis|poursuivre|relance|relancer)\b.*\bexploration\b|\bplans? (?:de|du|des|d)\b|\bou (?:je )?(?:trouve|est|sont)\b|\b[a-z0-9-]+\.(?:com|org|net|fr|be|io|eu|info|tv|co|app|dev|gouv|edu)\b",
           "title": "Navigateur — Chromium piloté par Jarvis (lecture seule ; recherches sur les sites autorisés)"}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
@@ -3343,6 +3343,19 @@ def _self_test_body():
 
 
 # --------------------------------------------------------------------------------------------- page
+def installs():
+    """V8.81 : ce qui est installé pour ce module."""
+    if NAV_PY.is_file() and (NAV_ROOT / "installe.ok").is_file():
+        return [("ok", "Chromium de pilotage installé (marque installe.ok présente).")]
+    if NAV_PY.is_file():
+        return [("attention", "Chromium de pilotage : l'environnement existe mais la marque installe.ok manque : relance installer_navigateur.bat.")]
+    return [("probleme", "Chromium de pilotage absent : lance installer_navigateur.bat.")]
+
+
+def journaux():
+    return [("pilote", NAV_ROOT / "journal_pilote.log")]
+
+
 def self_test():
     """Auto-vérification (à chaque chargement du module, donc SANS effet réel : journal, réglages, journal des moteurs et plans vont dans un dossier temporaire jetable)."""
     import tempfile

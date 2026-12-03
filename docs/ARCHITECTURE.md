@@ -87,6 +87,7 @@ sequenceDiagram
 * Bound to loopback only; requests must carry the expected `Host`, a same-origin `Origin`, `Sec-Fetch-*` headers consistent with a page of Jarvis itself, and a per-session `X-Jarvis-Token` generated at start-up. A web page on another site cannot drive Jarvis even though it runs in the same browser.
 * The browser module reads only: no typing into forms, no clicks on buttons, no payment or banking, never a password. A second signal (the user-gesture flag reported by the browser protocol) is checked in addition to the request filter. **Known limit:** see README, "Known limits".
 * `jarvis_config.json` (first name, city, paths) is never published; `config.example.json` shows its shape.
+* Diagnostics stay local and private: the error journal (`jarvis_erreurs.jsonl`), the installer log (`jarvis_installation.log`) and the diagnostic report (`jarvis_rapport_diagnostic.txt`) are written next to Jarvis, never sent anywhere, and the report masks the home folder and user name. A module can expose two optional hooks, `installs()` (what it needs and whether it is there) and `journaux()` (its own logs), which the diagnostic reads.
 
 ## 5. Repository layout
 

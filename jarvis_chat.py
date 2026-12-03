@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.80.0"
+VERSION = "8.81.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -1457,10 +1457,26 @@ async function pjAdd(files){
 {
   const ov=document.getElementById('dropOverlay');let depth=0;
   const hasFiles=e=>!!(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files'));
-  window.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();depth++;ov.classList.remove('hidden')});
-  window.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();try{e.dataTransfer.dropEffect='copy'}catch(x){}});
+  // V8.81 : quand la fenêtre d'un module est ouverte, un fichier déposé lui appartient (jamais au chat). Un module qui gère lui-même le dépôt
+  // (Studio retouche) a déjà fait preventDefault : on n'y touche pas. Sinon il est posé dans le champ « fichier » visible le plus proche.
+  const modOpen=()=>document.querySelector('[id^="mod_modal_"]:not(.hidden)');
+  const okAccept=(f,acc)=>{if(!acc)return true;const n=(f.name||'').toLowerCase(),t=(f.type||'').toLowerCase();return acc.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).some(a=>a.startsWith('.')?n.endsWith(a):a.endsWith('/*')?t.startsWith(a.slice(0,-1)):a===t)};
+  const dropNote=(m,text)=>{const p=m.querySelector('.modal-panel')||m;let d=p.querySelector('.drop-note');if(!d){d=document.createElement('div');d.className='drop-note';d.setAttribute('role','status');d.style.cssText='margin:8px 0;padding:8px 12px;border-radius:8px;background:#3a2f12;color:#ffd37a;font-size:13px';p.insertBefore(d,p.children[1]||null)}d.textContent=text;clearTimeout(d._t);d._t=setTimeout(()=>d.remove(),6000)};
+  const moduleDrop=(e,m)=>{
+    const files=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(!files.length)return;
+    const ins=[...m.querySelectorAll('input[type=file]')].filter(i=>!i.disabled&&i.offsetParent!==null);
+    if(!ins.length){dropNote(m,'Ce module n’accepte pas de fichier déposé ici. Pour joindre un fichier au chat, ferme la fenêtre du module puis dépose-le dans le chat.');return}
+    let pick=null;
+    for(let n=e.target;n&&n!==m&&!pick;n=n.parentElement){const c=n.querySelectorAll?[...n.querySelectorAll('input[type=file]')].filter(i=>ins.includes(i)):[];if(c.length===1)pick=c[0]}
+    const cands=pick?[pick]:ins;
+    for(const inp of cands){
+      const ok=files.filter(f=>okAccept(f,inp.getAttribute('accept')));if(!ok.length)continue;
+      const use=inp.multiple?ok:ok.slice(0,1),dt=new DataTransfer();use.forEach(f=>dt.items.add(f));inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}));return}
+    dropNote(m,'Ce type de fichier n’est pas accepté ici : '+(cands[0].getAttribute('accept')||'?')+'.')};
+  window.addEventListener('dragenter',e=>{if(!hasFiles(e)||e.defaultPrevented)return;e.preventDefault();if(modOpen())return;depth++;ov.classList.remove('hidden')});
+  window.addEventListener('dragover',e=>{if(!hasFiles(e)||e.defaultPrevented)return;e.preventDefault();try{e.dataTransfer.dropEffect='copy'}catch(x){}});
   window.addEventListener('dragleave',e=>{if(!hasFiles(e))return;depth=Math.max(depth-1,0);if(!depth)ov.classList.add('hidden')});
-  window.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();depth=0;ov.classList.add('hidden');void pjAdd(e.dataTransfer.files)});
+  window.addEventListener('drop',e=>{if(!hasFiles(e))return;const done=e.defaultPrevented;e.preventDefault();depth=0;ov.classList.add('hidden');if(done)return;const m=modOpen();if(m){moduleDrop(e,m);return}void pjAdd(e.dataTransfer.files)});
   document.getElementById('attachButton').addEventListener('click',()=>document.getElementById('attachInput').click());
   document.getElementById('attachInput').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';void pjAdd(fs)});
   input.addEventListener('paste',e=>{const fs=[...((e.clipboardData&&e.clipboardData.files)||[])];if(!fs.length)return;e.preventDefault();
@@ -13824,6 +13840,7 @@ def _module_ctx_for(module_id):
         open_folder=lambda path: _folder_open(path), file_log=lambda event, path, detail="": _file_log(event, path, detail),      # V8.71 : ouvrir un dossier (fenêtre vérifiée) et journaliser (module « carte »)
         ollama_url=lambda: OLLAMA_URL,                                      # V8.77 : adresse d'Ollama (le module Documents y envoie les images au modèle de vision)
         queue_pending=lambda: queue_has_pending(module_id),                # V8.72 : une tâche de CE module attend-elle dans la liste d'attente (pas encore lancée) ?
+        erreur=lambda where, exc, extra=None: _v881_module_error(module_id, where, exc, extra),    # V8.81 : écrit une erreur dans jarvis_erreurs.jsonl (visible dans « diagnostique-toi »)
         licence_commerciale=lambda: _lic_commercial(module_id),            # V8.80 (règle 11) : la case « licence commerciale » de CE module est-elle cochée ?
         licence_choix=lambda choice_id, defaut="inconnue": _lic_choice_state(module_id, choice_id, defaut),   # état d'UN moteur / modèle : oui | condition | non | inconnue
         licence_permet=lambda choice_id, defaut="inconnue": _lic_allows(module_id, choice_id, defaut))      # ce choix peut-il servir maintenant (case décochée, ou licence qui l'autorise) ?
@@ -16158,6 +16175,122 @@ def _v851_probe_errors():
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+# V8.81 : « qu'est-ce qui est installé ? », journaux des installations et des services, rapport lisible par Claude
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Fonctions facultatives d'un module :
+#   installs() → [(état, texte)]  ce qui est installé / absent POUR CE MODULE (état : ok | attention | probleme | info), avec la commande qui répare ;
+#   journaux() → [(nom, chemin)]  les fichiers de journal de ses services (la fin et les erreurs récentes sont montrées dans le bilan).
+# Le bilan est aussi écrit dans jarvis_rapport_diagnostic.txt (chemins personnels et nom d'utilisateur masqués) : c'est le fichier que Claude lit.
+_V881_INSTALLS = re.compile(
+    r"\bqu est ce qui (?:est|n est pas|manque|reste a) (?:installe|a installer|installee?s?)\b|\bqu est ce qui manque\b|\bqu est ce que je dois installer\b"
+    r"|\bce qui est installe\b|\bce qui manque\b|\bce qu il faut installer\b|\betat des installations?\b|\bliste (?:des )?installations?\b"
+    r"|\brapport de diagnostic\b|\binstalle ?t ?il tout\b|\bqu est ce qui est (?:pas )?(?:encore )?installe\b")
+
+
+def _v881_module_error(module_id, where, exc, extra=None):
+    try:
+        info = {"module": module_id}
+        if isinstance(extra, dict):
+            info.update(extra)
+        e = exc if isinstance(exc, BaseException) else RuntimeError(str(exc))
+        _v851_record_error(str(module_id) + " : " + str(where), e, info)
+    except Exception:
+        pass
+
+
+def _v881_anon(text):
+    """Masque le dossier personnel et le nom d'utilisateur Windows : le rapport peut être collé à Claude sans rien révéler de privé."""
+    out = str(text)
+    try:
+        home = str(Path.home())
+        user = os.path.basename(home.rstrip("\\/")) or ""
+        for variant in {home, home.replace("\\", "/"), home.replace("/", "\\")}:
+            if variant and len(variant) > 3:
+                out = out.replace(variant, "~")
+        if len(user) >= 3:
+            out = re.sub(re.escape(user), "<utilisateur>", out, flags=re.I)
+    except Exception:
+        pass
+    return out
+
+
+def _v881_hook_lines(hook):
+    with _MODULES_LOCK:
+        entries = [dict(e) for e in _MODULES.values()]
+    out = []
+    for e in entries:
+        fn = getattr(e.get("mod"), hook, None)
+        if not callable(fn):
+            continue
+        try:
+            for item in (fn() or []):
+                out.append((e.get("name") or e.get("id"), item))
+        except Exception as exc:
+            _v851_record_error("bilan : " + str(e.get("id")) + "." + hook, exc)
+            out.append((e.get("name") or e.get("id"), ("info", "vérification impossible (" + type(exc).__name__ + ").")))
+    return out
+
+
+def _v881_probe_installs():
+    rows = _v881_hook_lines("installs")
+    if not rows:
+        return [("info", "Installations : aucun module ne m'a dit ce qu'il faut installer.")]
+    out = [("info", "Installations, module par module :")]
+    for name, item in rows:
+        try:
+            state, text = item
+        except Exception:
+            continue
+        out.append((state if state in _V851_ICON else "info", str(name) + " : " + str(text)))
+    return out
+
+
+def _v881_log_tail(path, max_bytes=60000):
+    p = Path(path)
+    with open(p, "rb") as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        fh.seek(max(size - max_bytes, 0))
+        return fh.read().decode("utf-8", errors="replace").splitlines()
+
+
+def _v881_log_summary(name, path):
+    p = Path(path)
+    if not p.exists():
+        return ("info", str(name) + " : pas encore de journal (" + p.name + ").")
+    try:
+        lines = _v881_log_tail(p)
+        age = _v851_ago(time.time() - p.stat().st_mtime)
+        bad = [l.strip() for l in lines if re.search(r"traceback|error|erreur|exception|failed|echec|échec", l, re.I)]
+        if bad:
+            return ("attention", str(name) + " (" + p.name + ", écrit " + age + ") : dernière ligne d'erreur : " + bad[-1][:200])
+        return ("ok", str(name) + " (" + p.name + ", écrit " + age + ") : aucune erreur dans la fin du journal.")
+    except Exception as exc:
+        return ("info", str(name) + " : journal illisible (" + type(exc).__name__ + ").")
+
+
+def _v881_probe_logs():
+    out = [("info", "Journaux (fin de fichier relue) :")]
+    out.append(_v881_log_summary("Installations", ROOT / "jarvis_installation.log"))
+    for name, item in _v881_hook_lines("journaux"):
+        try:
+            label, p = item
+        except Exception:
+            continue
+        out.append(_v881_log_summary(str(name) + " / " + str(label), p))
+    return out
+
+
+def _v881_write_report(text):
+    try:
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        body = "Rapport de diagnostic Jarvis " + VERSION + " du " + stamp + "\n" + "=" * 60 + "\n" + _v881_anon(text) + "\n"
+        (ROOT / "jarvis_rapport_diagnostic.txt").write_text(body, encoding="utf-8")
+    except Exception as exc:
+        _v851_record_error("rapport de diagnostic", exc)
+
+
 _V851_ICON = {"ok": "✔", "attention": "⚠", "probleme": "✘", "info": "•"}
 
 
@@ -16167,6 +16300,8 @@ def _v851_report(focus=None, slow=False):
               ("ollama", [_v851_probe_ollama]),
               ("machine", [_v851_probe_machine]),
               ("modules", [lambda: _v851_probe_modules(focus)]),
+              ("installs", [_v881_probe_installs]),
+              ("journaux", [_v881_probe_logs]),
               ("durees", [_v851_probe_timings]),
               ("erreurs", [_v851_probe_errors])]
     if focus == "dictee":
@@ -16175,6 +16310,8 @@ def _v851_report(focus=None, slow=False):
         probes.sort(key=lambda p: p[0] not in ("durees", "ollama", "machine"))
     elif focus and focus.startswith("module:"):
         probes.sort(key=lambda p: p[0] != "modules")
+    elif focus == "installs":
+        probes.sort(key=lambda p: p[0] not in ("installs", "journaux"))
     lines = []
     for _name, fns in probes:
         for fn in fns:
@@ -16196,7 +16333,9 @@ def _v851_report(focus=None, slow=False):
         out.append("Lecture pour la lenteur : " + (reading[0] if reading else "je ne vois pas de cause évidente dans ce que je mesure ; dis-moi quelle action était lente (réponse, dictée, un module) et je regarde de plus près."))
     out.append("")
     out.append("Ce bilan ne couvre pas tout : une cause absente de mon catalogue sera signalée comme « inconnue », jamais devinée. Je ne répare rien seul : je te propose la commande à lancer.")
-    return "\n".join(out)
+    result = "\n".join(out)
+    _v881_write_report(result)
+    return result
 
 
 def _v851_voice_answer():
@@ -16252,6 +16391,8 @@ def _v851_route(conversation_id, message_text):
         return None
     if _V851_VOICE.search(n):
         return ("reply", _v851_voice_answer())
+    if _V881_INSTALLS.search(n):
+        return ("reply", _v851_report("installs"))
     if _V852_CAP.search(n) or _V852_CAP_ABLE.search(n):
         focus = next((key for key, pattern in _V852_CAP_FOCUS if pattern.search(n)), None)
         return ("reply", _v852_cap_report(focus))
