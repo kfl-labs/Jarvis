@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-MODULE = {"id": "studio_vocal", "name": "Studio vocal", "icon": "🎙", "version": "1.10.0",
+MODULE = {"id": "studio_vocal", "name": "Studio vocal", "icon": "🎙", "version": "1.11.0",
           "title": "Studio vocal — XTTS et Chatterbox, clonage sur demande", "max_body": 150 * 1024 * 1024 + 65536}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"alternatives": True, "composants": [
@@ -541,11 +541,18 @@ def read_voice_profiles():
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS)
-            profiles.append({"id": folder.name, "name": str(meta.get("name") or folder.name), "reference_count": len(files), "files": [p.name for p in files],
+            moteur = meta.get("moteur") if meta.get("moteur") in ENGINE_IDS else "xtts"      # V8.82 : une voix déjà là (sans étiquette) a été faite avec XTTS
+            profiles.append({"id": folder.name, "name": str(meta.get("name") or folder.name), "engine": moteur, "reference_count": len(files), "files": [p.name for p in files],
                              "extracts": [{"name": p.name, "bytes": p.stat().st_size} for p in files], "created_at": meta.get("created_at", "")})
         except (OSError, ValueError, TypeError):
             continue
     return profiles
+
+
+def visible_profiles():
+    """V8.82 : seules les voix du moteur actif sont montrées (page et lecture du chat), pour ne pas mélanger XTTS (non commercial) et Chatterbox."""
+    eng = current_engine()
+    return [v for v in read_voice_profiles() if v["engine"] == eng]
 
 
 def bootstrap_legacy_profile():
@@ -904,7 +911,7 @@ def _create_profile(data):
         voice_id = slugify(name) + "-" + uuid.uuid4().hex[:6]
         folder = VOICE_PROFILES_ROOT / voice_id
         folder.mkdir(parents=False, exist_ok=False)
-        (folder / "profile.json").write_text(json.dumps({"name": name, "created_at": datetime.now(timezone.utc).isoformat()}, ensure_ascii=False, indent=2), encoding="utf-8")
+        (folder / "profile.json").write_text(json.dumps({"name": name, "moteur": current_engine(), "created_at": datetime.now(timezone.utc).isoformat()}, ensure_ascii=False, indent=2), encoding="utf-8")
         profile = next(v for v in read_voice_profiles() if v["id"] == voice_id)
         return 201, {"ok": True, "voice": profile}, None
     except Exception as exc:
@@ -924,9 +931,38 @@ def _rename_profile(data):
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         meta["name"] = name
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-        return 200, {"ok": True, "voices": read_voice_profiles()}, None
+        return 200, {"ok": True, "voices": visible_profiles()}, None
     except Exception as exc:
         return 500, {"error": f"Impossible de renommer le profil : {exc}"}, None
+
+
+def _copy_profile(data):
+    """V8.82 : copie une voix XTTS vers Chatterbox (nouveau profil étiqueté Chatterbox, l'original reste intact)."""
+    src = get_profile_folder(str(data.get("voice_id", "")))
+    if src is None:
+        return 404, {"error": "Profil de voix introuvable."}, None
+    try:
+        meta = json.loads((src / "profile.json").read_text(encoding="utf-8"))
+        if meta.get("moteur") in ENGINE_IDS and meta.get("moteur") != "xtts":
+            return 400, {"error": "Cette voix est déjà une voix Chatterbox."}, None
+        name = (str(meta.get("name") or src.name)[:46] + " (Chatterbox)").strip()
+        voice_id = slugify(name) + "-" + uuid.uuid4().hex[:6]
+        dst = VOICE_PROFILES_ROOT / voice_id
+        dst.mkdir(parents=False, exist_ok=False)
+        n = 0
+        for f in sorted(src.iterdir()):
+            if f.is_file() and f.suffix.lower() in AUDIO_EXTENSIONS:
+                shutil.copy2(f, dst / f.name)
+                n += 1
+        if not n:
+            shutil.rmtree(dst, ignore_errors=True)
+            return 400, {"error": "Cette voix n'a aucun extrait à copier."}, None
+        (dst / "profile.json").write_text(json.dumps({"name": name, "moteur": "chatterbox", "copie_de": src.name,
+                                                      "created_at": datetime.now(timezone.utc).isoformat()}, ensure_ascii=False, indent=2), encoding="utf-8")
+        _journal("Voix : copie vers Chatterbox", "action", f"« {src.name} » copiée vers « {voice_id} » ({n} extrait(s)).")
+        return 201, {"ok": True, "copied": voice_id, "voices": visible_profiles()}, None
+    except Exception as exc:
+        return 500, {"error": f"Impossible de copier la voix : {exc}"}, None
 
 
 _REF_MIME = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": "audio/ogg", ".m4a": "audio/mp4"}
@@ -960,7 +996,7 @@ def _delete_ref(data):
     except OSError as exc:
         return 500, {"error": "Impossible de retirer l'extrait : " + (exc.strerror or exc.__class__.__name__)}, None
     _journal("Voix XTTS : extrait retiré", "action", f"« {path.name} » retiré de la voix « {folder.name} » (mis de côté dans _supprimes).")
-    return 200, {"ok": True, "voices": read_voice_profiles()}, None
+    return 200, {"ok": True, "voices": visible_profiles()}, None
 
 
 def _delete_profile(data):
@@ -969,7 +1005,7 @@ def _delete_profile(data):
         return 404, {"error": "Profil de voix introuvable."}, None
     try:
         shutil.rmtree(folder)
-        return 200, {"ok": True, "voices": read_voice_profiles()}, None
+        return 200, {"ok": True, "voices": visible_profiles()}, None
     except Exception as exc:
         return 500, {"error": f"Impossible de supprimer le profil : {exc}"}, None
 
@@ -982,7 +1018,7 @@ def _upload(content_type, body):
         if not voice_id:
             raise ValueError("Choisis un profil de voix avant d’envoyer les fichiers.")
         saved = save_uploaded_audio(voice_id, content_type, body)
-        return 200, {"ok": True, "saved": saved, "voices": read_voice_profiles()}, None
+        return 200, {"ok": True, "saved": saved, "voices": visible_profiles()}, None
     except Exception as exc:
         return 400, {"error": fr_error(exc)}, None
 
@@ -1007,6 +1043,10 @@ def _speak(data):
     eng = current_engine()
     if _licence_block(eng):
         return 409, {"error": _licence_block(eng)}, None             # règle 11 : jamais de lecture avec un moteur non commercial quand la case est cochée
+    prof = next((v for v in read_voice_profiles() if v["id"] == folder.name), None)
+    if prof and prof["engine"] != eng:                                    # V8.82 : une voix XTTS n'est jamais lue en silence par Chatterbox (ni l'inverse)
+        return 409, {"error": "Cette voix a été faite pour " + ("XTTS" if prof["engine"] == "xtts" else "Chatterbox") + ", le moteur actif est " + ("Chatterbox" if eng == "chatterbox" else "XTTS")
+                              + ". Choisis une voix de ce moteur" + (" (ou copie-la vers Chatterbox dans Studio vocal)." if eng == "chatterbox" else ".")}, None
     cb_args = None
     if eng == "chatterbox":
         try:
@@ -1708,7 +1748,7 @@ def handle(method, sub, query, body, ctx):
     if method == "GET" and sub == "/voices":
         try:
             bootstrap_legacy_profile()
-            return 200, {"voices": read_voice_profiles(), "root": str(VOICE_PROFILES_ROOT)}, None
+            return 200, {"voices": visible_profiles(), "root": str(VOICE_PROFILES_ROOT)}, None
         except Exception as exc:
             return 500, {"error": fr_error(exc)}, None
     if method == "GET" and sub == "/tts-status":
@@ -1796,7 +1836,7 @@ def handle(method, sub, query, body, ctx):
             return 200, {"ok": True, "entry": entry, "entries": carnet_load()}, None
         except ValueError as exc:
             return 400, {"error": str(exc)}, None
-    if method == "POST" and sub in ("/voices/create", "/voices/rename", "/voices/delete", "/voices/refs/delete", "/speak"):
+    if method == "POST" and sub in ("/voices/create", "/voices/rename", "/voices/delete", "/voices/refs/delete", "/voices/copy", "/speak"):
         if len(body) > 1_000_000:
             return 413, {"error": "Message trop volumineux."}, None
         data = _json_body(body)
@@ -1804,7 +1844,7 @@ def handle(method, sub, query, body, ctx):
             return 400, {"error": "Corps JSON invalide."}, None
         if sub == "/speak":
             return _speak(data)
-        return {"/voices/create": _create_profile, "/voices/rename": _rename_profile, "/voices/delete": _delete_profile, "/voices/refs/delete": _delete_ref}[sub](data)
+        return {"/voices/create": _create_profile, "/voices/rename": _rename_profile, "/voices/delete": _delete_profile, "/voices/refs/delete": _delete_ref, "/voices/copy": _copy_profile}[sub](data)
     return 404, {"error": "Introuvable."}, None
 
 
@@ -1929,21 +1969,7 @@ def body_html():
    <div id="ttsJobs" class="voice-list"><div class="tiny-note">Aucune génération pour le moment.</div></div>
   </section>
   <section class="panel-card" style="margin-top:10px"><details id="ttsSavedBox"><summary style="cursor:pointer"><strong>Narrations sauvegardées</strong> <span id="ttsSavedDir" class="tiny-note"></span></summary><div id="ttsSaved" class="voice-list"><div class="tiny-note">Aucune narration sauvegardée.</div></div></details></section>
-  <section class="panel-card" id="carnetCard" style="margin-top:10px">
-   <h3>📒 Carnet de mots <span class="tiny-note">(lecture à voix haute et dictée)</span></h3>
-   <p class="tiny-note" style="margin:0 0 8px">« Se lit » : comment la voix clonée et la lecture du chat prononcent le mot. « Mal entendu » : ce que la dictée comprend de travers ; Jarvis le remplace par le mot écrit (plusieurs variantes : sépare-les par « ; »). Les mots du carnet sont aussi donnés à la dictée comme aide de vocabulaire. Le texte d'origine n'est jamais modifié. Par le chat : « Prononce ASUS comme azouss », « Quand j'entends cuber nétesse, écris Kubernetes », « Retiens le mot Jarvis ».</p>
-   <form id="carnetForm">
-    <div class="field"><label for="carnetMot">Mot écrit</label><input id="carnetMot" type="text" maxlength="60" placeholder="Ex. ASUS" required></div>
-    <div class="field"><label for="carnetDit">Se lit (voix) <span class="tiny-note">— facultatif</span></label><input id="carnetDit" type="text" maxlength="120" placeholder="Ex. azouss"></div>
-    <div class="field"><label for="carnetEnt">Mal entendu par la dictée <span class="tiny-note">— facultatif, séparé par « ; »</span></label><input id="carnetEnt" type="text" maxlength="200" placeholder="Ex. azus ; a zus"></div>
-    <button class="primary-small" id="carnetAdd" type="submit">Ajouter / compléter</button>
-   </form>
-   <div id="carnetStatus" class="panel-status"></div>
-   <div id="carnetList" class="voice-list"><div class="tiny-note">Chargement…</div></div>
-   <div class="field" style="margin-top:10px"><label for="carnetTry">Essai : une phrase avec tes mots</label>
-    <div style="display:flex;gap:8px"><input id="carnetTry" type="text" maxlength="400" style="flex:1;min-width:0" placeholder="Ex. Mon ASUS est arrivé"><button id="carnetTryBtn" class="iconbtn" type="button">Voir</button></div></div>
-   <div id="carnetTryOut" class="panel-status"></div>
-  </section>
+  <p class="tiny-note" style="margin:10px 2px 0">Le carnet de mots (prononciation et dictée) est maintenant dans ⚙ Paramètres.</p>
   <p class="tiny-note" style="margin:13px 2px 0">Les narrations sont temporaires : Jarvis garde les 3 dernières et efface tout à sa fermeture. « Sauvegarder » copie l'audio dans le dossier de données de Jarvis, sous VoiceTTS\sauvegardes ; « Télécharger » l'envoie seulement dans le dossier Téléchargements du navigateur. Les fichiers de référence restent sur ce PC, dans VoiceTTS\profils_voix (dossier de données de Jarvis). Un profil n'est supprimé que si tu le demandes explicitement. Deux moteurs au choix (ligne du haut) : XTTS-v2 (usage non commercial ; install.ps1 -Voix) et Chatterbox (licence MIT, usage commercial possible ; Installer_Chatterbox.bat). Les profils de voix sont communs. Le moteur choisi utilise la carte graphique si son environnement la gère, sinon le processeur ; un seul moteur travaille à la fois (changer de moteur arrête le service de l'autre) et la carte est libérée après 3 minutes sans lecture.</p>
 """
 
@@ -2003,7 +2029,7 @@ function renderRefs(){
     row.append(label,size,play,del);box.append(row);
   });
 }
-async function refreshVoices(){try{const r=await fetch(BASE+'/voices');const d=await r.json();if(!r.ok)throw new Error(d.error||'Impossible de charger les profils');voiceProfiles=d.voices||[];updateVoiceSelect();const addSel=document.getElementById('addRefsVoice');const keepSel=addSel.value||selectedVoiceId;addSel.replaceChildren();voiceProfiles.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=v.name;addSel.append(o)});if(voiceProfiles.some(v=>v.id===keepSel))addSel.value=keepSel;renderRefs();const list=document.getElementById('voiceProfilesList');list.replaceChildren();if(!voiceProfiles.length){list.append(el('div','tiny-note','Aucune voix pour l’instant. Crée un profil à gauche et importe ses extraits.'));}for(const v of voiceProfiles){const card=el('div','voice-item'+(v.id===selectedVoiceId?' active':''));const title=el('div','voice-title');title.append(el('strong','',v.name),el('span','tiny-note',`${v.reference_count} extrait(s)`));card.append(title);const actions=el('div','voice-actions');const use=el('button','iconbtn','Utiliser cette voix');use.type='button';use.addEventListener('click',()=>{selectedVoiceId=v.id;localStorage.setItem('jarvis_voice_id',v.id);updateVoiceSelect();refreshVoices();});const rename=el('button','iconbtn','Renommer');rename.type='button';rename.addEventListener('click',async()=>{const name=prompt('Nouveau nom pour cette voix :',v.name);if(name===null||!name.trim())return;try{const rr=await fetch(BASE+'/voices/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:v.id,name:name.trim()})});const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Échec du renommage');await refreshVoices();setPanelStatus('createVoiceStatus','Profil renommé.')}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});const del=el('button','iconbtn danger','Supprimer');del.type='button';del.addEventListener('click',async()=>{if(!confirm(`Supprimer le profil « ${v.name} » et ses ${v.reference_count} fichier(s) audio ? Cette action supprimera uniquement ce profil dans le dossier Jarvis.`))return;try{const rr=await fetch(BASE+'/voices/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:v.id})});const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Échec de la suppression');if(selectedVoiceId===v.id){selectedVoiceId='';localStorage.removeItem('jarvis_voice_id')}await refreshVoices();setPanelStatus('createVoiceStatus',`Profil « ${v.name} » supprimé.`)}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});actions.append(use,rename,del);card.append(actions);list.append(card)}}catch(e){setPanelStatus('createVoiceStatus','Erreur : '+e.message,true)}}
+async function refreshVoices(){try{const r=await fetch(BASE+'/voices');const d=await r.json();if(!r.ok)throw new Error(d.error||'Impossible de charger les profils');voiceProfiles=d.voices||[];updateVoiceSelect();const addSel=document.getElementById('addRefsVoice');const keepSel=addSel.value||selectedVoiceId;addSel.replaceChildren();voiceProfiles.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=v.name;addSel.append(o)});if(voiceProfiles.some(v=>v.id===keepSel))addSel.value=keepSel;renderRefs();const list=document.getElementById('voiceProfilesList');list.replaceChildren();list.append(el('div','tiny-note','Voix '+(engineState&&engineState.engine==='chatterbox'?'Chatterbox (usage commercial)':'XTTS (non commercial)')+' : seules les voix du moteur choisi sont montrées.'));if(!voiceProfiles.length){list.append(el('div','tiny-note','Aucune voix pour l’instant. Crée un profil à gauche et importe ses extraits.'));}for(const v of voiceProfiles){const card=el('div','voice-item'+(v.id===selectedVoiceId?' active':''));const title=el('div','voice-title');title.append(el('strong','',v.name),el('span','tiny-note',`${v.reference_count} extrait(s)`));card.append(title);const actions=el('div','voice-actions');const use=el('button','iconbtn','Utiliser cette voix');use.type='button';use.addEventListener('click',()=>{selectedVoiceId=v.id;localStorage.setItem('jarvis_voice_id',v.id);updateVoiceSelect();refreshVoices();});const rename=el('button','iconbtn','Renommer');rename.type='button';rename.addEventListener('click',async()=>{const name=prompt('Nouveau nom pour cette voix :',v.name);if(name===null||!name.trim())return;try{const rr=await fetch(BASE+'/voices/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:v.id,name:name.trim()})});const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Échec du renommage');await refreshVoices();setPanelStatus('createVoiceStatus','Profil renommé.')}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});const del=el('button','iconbtn danger','Supprimer');del.type='button';del.addEventListener('click',async()=>{if(!confirm(`Supprimer le profil « ${v.name} » et ses ${v.reference_count} fichier(s) audio ? Cette action supprimera uniquement ce profil dans le dossier Jarvis.`))return;try{const rr=await fetch(BASE+'/voices/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice_id:v.id})});const rd=await rr.json();if(!rr.ok)throw new Error(rd.error||'Échec de la suppression');if(selectedVoiceId===v.id){selectedVoiceId='';localStorage.removeItem('jarvis_voice_id')}await refreshVoices();setPanelStatus('createVoiceStatus',`Profil « ${v.name} » supprimé.`)}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});actions.append(use,rename,del);if(v.engine==='xtts'){const cp=el('button','iconbtn','Copier vers Chatterbox');cp.type='button';cp.title='Crée une copie de cette voix pour Chatterbox (usage commercial seulement si les extraits sont ta voix ou libres de droits)';cp.addEventListener('click',async()=>{try{const d=await ttsPostJson('/voices/copy',{voice_id:v.id});await refreshVoices();setPanelStatus('createVoiceStatus','✓ Copie créée pour Chatterbox : « '+v.name+' (Chatterbox) ». Elle apparaît quand tu choisis Chatterbox. Usage commercial seulement si les extraits sont ta voix ou libres de droits.')}catch(err){setPanelStatus('createVoiceStatus',err.message,true)}});actions.append(cp)}card.append(actions);list.append(card)}}catch(e){setPanelStatus('createVoiceStatus','Erreur : '+e.message,true)}}
 async function uploadVoiceFiles(voiceId,files){const fd=new FormData();fd.append('voice_id',voiceId);for(const f of files)fd.append('files',f,f.name);const r=await fetch(BASE+'/voices/upload',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.error||'Échec de l’import audio');return d}
 document.getElementById('activeVoice').addEventListener('change',e=>{selectedVoiceId=e.target.value;if(selectedVoiceId)localStorage.setItem('jarvis_voice_id',selectedVoiceId);else localStorage.removeItem('jarvis_voice_id');refreshVoices()});
 document.getElementById('createVoiceForm').addEventListener('submit',async e=>{e.preventDefault();const name=document.getElementById('newVoiceName').value.trim();const files=Array.from(document.getElementById('newVoiceFiles').files);if(!name||!files.length){setPanelStatus('createVoiceStatus','Indique un nom et au moins un fichier audio.',true);return}const btn=document.getElementById('createVoiceBtn');btn.disabled=true;setPanelStatus('createVoiceStatus','Création du profil…');try{const r=await fetch(BASE+'/voices/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Impossible de créer le profil');const upload=await uploadVoiceFiles(d.voice.id,files);selectedVoiceId=d.voice.id;localStorage.setItem('jarvis_voice_id',selectedVoiceId);await refreshVoices();document.getElementById('newVoiceName').value='';document.getElementById('newVoiceFiles').value='';setPanelStatus('createVoiceStatus',`${upload.saved.length} extrait(s) importé(s) dans « ${d.voice.name} ». La voix est sélectionnée.`)}catch(err){setPanelStatus('createVoiceStatus','Erreur : '+err.message,true);await refreshVoices()}finally{btn.disabled=false}});
@@ -2041,21 +2067,6 @@ window.JarvisModules=window.JarvisModules||{};
 document.getElementById('ttsSaveButton').addEventListener('click',async()=>{if(!ttsLast||!ttsLast.jobId)return;const b=document.getElementById('ttsSaveButton');b.disabled=true;try{const d=await ttsPostJson('/save',{job:ttsLast.jobId});ttsLast.saved=d.name;ttsSetActions();setPanelStatus('ttsCustomStatus','Narration sauvegardée sous le nom : '+d.name);ttsSavedRefresh();ttsJobsRefresh()}catch(e){ttsSetActions();setPanelStatus('ttsCustomStatus','Erreur : '+e.message,true)}});
 document.getElementById('ttsDownloadButton').addEventListener('click',()=>{if(!ttsLast||!ttsLast.url)return;const a=document.createElement('a');a.href=ttsLast.url;a.download='narration_'+(ttsLast.jobId||'jarvis')+'.wav';document.body.append(a);a.click();a.remove()});
 document.getElementById('ttsSavedBox').addEventListener('toggle',()=>{if(document.getElementById('ttsSavedBox').open)ttsSavedRefresh()});
-async function carnetPost(path,obj){const r=await fetch(BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Échec');return d}
-function carnetRender(entries){const box=document.getElementById('carnetList');box.replaceChildren();if(!entries.length){box.append(el('div','tiny-note','Le carnet est vide.'));return}
- entries.forEach(e=>{const row=el('div','voice-item');const t=el('div','voice-title');t.append(el('strong','',e.mot));row.append(t);
-  const bits=[];if(e.dit)bits.push('se lit « '+e.dit+' »');if(e.entendu&&e.entendu.length)bits.push('dictée : « '+e.entendu.join(' », « ')+' » → '+e.mot);if(!bits.length)bits.push('aide de vocabulaire pour la dictée');
-  row.append(el('div','voice-meta',bits.join(' · ')));const act=el('div','voice-actions');
-  const edit=el('button','iconbtn','✎ Modifier');edit.type='button';edit.addEventListener('click',()=>{document.getElementById('carnetMot').value=e.mot;document.getElementById('carnetDit').value=e.dit||'';document.getElementById('carnetEnt').value='';document.getElementById('carnetMot').focus();setPanelStatus('carnetStatus','Modifie la prononciation, ou ajoute de nouvelles variantes entendues (les anciennes sont gardées).')});
-  const del=el('button','iconbtn','🗑 Retirer');del.type='button';del.addEventListener('click',async()=>{del.disabled=true;try{const d=await carnetPost('/carnet/delete',{mot:e.mot});carnetRender(d.entries||[]);setPanelStatus('carnetStatus',d.removed?'« '+e.mot+' » retiré du carnet.':'Déjà absent.')}catch(x){del.disabled=false;setPanelStatus('carnetStatus','Erreur : '+x.message,true)}});
-  act.append(edit,del);row.append(act);box.append(row)})}
-async function carnetRefresh(){try{const r=await fetch(BASE+'/carnet');const d=await r.json();carnetRender(d.entries||[])}catch(e){document.getElementById('carnetList').replaceChildren(el('div','tiny-note','Carnet indisponible : '+e.message))}}
-document.getElementById('carnetForm').addEventListener('submit',async ev=>{ev.preventDefault();const mot=document.getElementById('carnetMot').value.trim(),dit=document.getElementById('carnetDit').value.trim(),ent=document.getElementById('carnetEnt').value.trim();
- const body={mot};if(dit)body.dit=dit;if(ent)body.entendu=ent;const b=document.getElementById('carnetAdd');b.disabled=true;
- try{const d=await carnetPost('/carnet/set',body);carnetRender(d.entries||[]);setPanelStatus('carnetStatus','✓ « '+d.entry.mot+' » est dans le carnet (relu depuis le fichier).');document.getElementById('carnetMot').value='';document.getElementById('carnetDit').value='';document.getElementById('carnetEnt').value=''}
- catch(x){setPanelStatus('carnetStatus','Erreur : '+x.message,true)}finally{b.disabled=false}});
-document.getElementById('carnetTryBtn').addEventListener('click',async()=>{const text=document.getElementById('carnetTry').value;const out=document.getElementById('carnetTryOut');if(!text.trim()){out.textContent='Écris une phrase.';return}
- try{const d=await carnetPost('/carnet/essai',{text});out.classList.remove('error');out.textContent='Lu à voix haute : « '+d.lu+' »'+(d.dicte!==text?' · Corrigé à la dictée : « '+d.dicte+' »':'')}catch(x){out.classList.add('error');out.textContent='Erreur : '+x.message}});
 /* Moteur de voix (1.8.0) : ligne de choix en haut de la page + encart d'émotion de Chatterbox */
 function engineName(){return engineState&&engineState.engine==='chatterbox'?'Chatterbox':'XTTS-v2'}
 function engineShort(){return engineState&&engineState.engine==='chatterbox'?'Chatterbox':'XTTS'}
@@ -2081,13 +2092,13 @@ async function engineRefresh(){try{const r=await fetch(BASE+'/moteur');const d=a
 document.querySelectorAll('.engine-pick').forEach(b=>b.addEventListener('click',async()=>{
  const want=b.dataset.engine;if(engineState&&engineState.engine===want)return;
  setPanelStatus('engineStatus','Changement de moteur…');
- try{const d=await ttsPostJson('/moteur',{engine:want});engineState=d;engineRender();setPanelStatus('engineStatus',d.message||'');try{setTtsStatus('stopped','Moteur de voix : '+engineName()+' (se charge à la première lecture)')}catch(e){}ttsStaleCheck()}
+ try{const d=await ttsPostJson('/moteur',{engine:want});engineState=d;engineRender();setPanelStatus('engineStatus',d.message||'');try{setTtsStatus('stopped','Moteur de voix : '+engineName()+' (se charge à la première lecture)')}catch(e){}ttsStaleCheck();refreshVoices()}
  catch(err){setPanelStatus('engineStatus',err.message,true)}}));
 document.getElementById('cbPreset').addEventListener('change',()=>{const d=engineState&&engineState.chatterbox;if(!d)return;const p=d.presets.find(x=>x.id===document.getElementById('cbPreset').value);if(p)cbSetSliders(p);cbHint();cbSave()});
 ['cbExag','cbCfg','cbTemp'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{document.getElementById('cbPreset').value='perso';cbShow();cbHint();cbSave()}));
 document.getElementById('cbLang').addEventListener('change',cbSave);
 document.getElementById('cbChat').addEventListener('change',cbSave);
 document.getElementById('cbReset').addEventListener('click',()=>{const d=engineState&&engineState.chatterbox;if(!d)return;document.getElementById('cbPreset').value='naturel';cbSetSliders(d.presets[0]);cbHint();cbSave();ttsStaleCheck()});
-window.JarvisModules.studio_vocal={onOpen:()=>{engineRefresh();refreshVoices();ttsJobsRefresh();carnetRefresh()}};
+window.JarvisModules.studio_vocal={onOpen:()=>{engineRefresh();refreshVoices();ttsJobsRefresh()}};
 })();
 """
