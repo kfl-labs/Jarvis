@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.83.0"
+VERSION = "8.84.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -13743,7 +13743,7 @@ _LIC_OFF = re.compile(r"\bdesactiv\w*|\bdecoch\w*|\benlev\w*|\bretir\w*|\bsuppri
 _LIC_ON = re.compile(r"\bactiv\w*|\bcoche\w*|\bmets?\b|\bmettre\b|\bpasse\w*|\bautoris\w*|\ballum\w*|\bveux\b|\bvoudrais\b|\bbesoin\b|\butilis\w*|\bbascule\w*|\bpropose\w*|\bfais\b|\bfaire\b")
 _LIC_ALL = re.compile(r"\bpartout\b|\btous les (?:modules|studios|ateliers)\b|\btoutes? les? (?:modules|studios|ateliers)\b|\bchaque module\b|\bdans tout jarvis\b")
 _LIC_ALIASES = (("studio_retouche", r"\bretouch\w*"), ("studio_vocal", r"\bvoix\b|\bvocal\w*|\bxtts\b|\bchatterbox\b|\blecture a voix\b"),
-                ("studio_photo", r"\bphotos?\b|\bimages?\b|\bsdxl\b"), ("atelier_code", r"\bcode\b|\bprogramm\w*"))
+                ("studio_photo", r"\bphotos?\b|\bimages?\b|\bsdxl\b"), ("studio_musique", r"\bmusique\b|\bchanson\b|\bace step\b"), ("atelier_code", r"\bcode\b|\bprogramm\w*"))
 _LIC_DECLARE = re.compile(r"\bdeclare\w*|\bconsidere\w*|\bnote que\b|\bsache que\b")
 
 
@@ -14094,6 +14094,7 @@ _MODULE_DESCRIPTIONS = {
     "mails": "Lit, classe et range tes mails Gmail et Outlook, et repère les pièces jointes à risque.",
     "navigateur": "Ouvre et lit des pages web pour toi, dans un navigateur à part.",
     "studio_audio": "Sépare la voix et l'instrumental d'une chanson, transcrit un fichier en texte et sous-titres, nettoie une voix.",
+    "studio_musique": "Compose une chanson ou un morceau instrumental avec l'IA, sur ta carte graphique, sans Internet.",
     "studio_photo": "Génère des images avec l'IA, sur ta carte graphique, sans Internet.",
     "studio_retouche": "Retouche une zone d'une photo : on peint la zone, on dit ce qu'on veut à la place.",
     "studio_vocal": "Voix clonée (XTTS-v2 non commercial ou Chatterbox usage commercial, au choix), lecture à voix haute et carnet de mots (prononciation et corrections de la dictée).",
@@ -16452,6 +16453,7 @@ _V851_FOCUS = (
     ("module:studio_photo", re.compile(r"\bstudio photo\b|\bphoto\b")),
     ("module:studio_retouche", re.compile(r"\bretouche\b")),
     ("module:studio_audio", re.compile(r"\bstudio audio\b|\bseparation\b")),
+    ("module:studio_musique", re.compile(r"\bstudio musique\b|\bcomposer\b|\bchanson\b")),
     ("module:studio_vocal", re.compile(r"\bstudio vocal\b|\bvoix clonee\b|\bxtts\b")),
     ("module:atelier_coupe", re.compile(r"\batelier de coupe\b|\bcoupe\b|\bdecoupe\b")),
     ("module:atelier_code", re.compile(r"\batelier\b|\bcode\b")),
@@ -16719,6 +16721,14 @@ def _v852_probe_module(mid, mod, hw, entry):
         if "cpu" in engines:
             return ("partiel", name + " : je peux séparer la voix et l'instrumental, mais sur le processeur : plus lent." + _v852_install_hint("-AudioGpu"))
         return ("non", name + " : le moteur de séparation n'est pas installé." + _v852_install_hint("-Audio"))
+    if mid == "studio_musique":
+        if not gpu:
+            return ("non", name + " : je ne peux pas composer ici, cela demande une carte graphique NVIDIA et je n'en vois aucune.")
+        if not mod.installed():
+            return ("non", name + " : la carte convient, mais le moteur de musique n'est pas installé : lance Installer_Studio_musique.bat.")
+        if gpu["vram_mb"] < 11000:
+            return ("partiel", name + " : possible sur ta carte (" + gpu["name"] + "), mais juste : choisis « Rapide et fiable ».")
+        return ("ok", name + " : je peux composer sur ta carte (" + gpu["name"] + ", " + str(round(gpu["vram_mb"] / 1024)) + " Go).")
     if mid in ("studio_photo", "studio_retouche"):
         what = "générer des images" if mid == "studio_photo" else "retoucher une zone d'image"
         if not gpu:
@@ -16829,7 +16839,8 @@ _V852_CAP = re.compile(
 _V852_CAP_FOCUS = (
     ("studio_photo", re.compile(r"\b(?:images?|photos?|generer|generation)\b")),
     ("studio_retouche", re.compile(r"\bretouch\w*\b")),
-    ("studio_audio", re.compile(r"\b(?:separer|separation|instrumental|musique)\b")),
+    ("studio_audio", re.compile(r"\b(?:separer|separation|instrumental)\b")),
+    ("studio_musique", re.compile(r"\b(?:musique|chanson|composer|compose)\b")),
     ("studio_vocal", re.compile(r"\b(?:voix|cloner|clonage)\b")),
     ("navigateur", re.compile(r"\bnavigateur\b")),
     ("atelier_coupe", re.compile(r"\b(?:couper|decouper|decoupe|tronquer|montage|video|videos)\b")),
