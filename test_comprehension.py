@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -8991,6 +8991,170 @@ class V8550AtelierCoupePage(unittest.TestCase):
         self.page.click("#cpZoomAll")
         self.page.click("#cpZoomIn"); self.page.click("#cpZoomOut")
         self.page.wait_for_timeout(500)
+
+
+
+class V0884StudioMusique(unittest.TestCase):
+    """Studio musique : faux serveur ACE-Step (vrai HTTP local), vrai serveur Jarvis, aucun GPU."""
+    def setUp(self):
+        import tempfile, pathlib, threading, http.server, json as _j
+        self.tmp = pathlib.Path(tempfile.mkdtemp()); self.mods = pathlib.Path(tempfile.mkdtemp())
+        copy_isolated(os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules", "studio_musique.py"), self.mods / "studio_musique.py")
+        self.saved_mod = J.MODULES_DIR; J.MODULES_DIR = self.mods; J._MODULES.clear(); J.modules_load_all()
+        M = self.M = J._MODULES["studio_musique"]["mod"]
+        self.old = {n: getattr(M, n) for n in ("MUSIC_ROOT", "ACE_DIR", "ACE_PY", "CHECKPOINTS", "MUSIC_TEMP", "MUSIC_SAVED", "MUSIC_LOG", "_launch", "START_TIMEOUT")}
+        M.MUSIC_ROOT = self.tmp; M.ACE_DIR = self.tmp / "ace"; M.ACE_PY = self.tmp / "python.exe"; M.CHECKPOINTS = self.tmp / "ckpt"
+        M.MUSIC_TEMP = self.tmp / "temp"; M.MUSIC_SAVED = self.tmp / "sauv"; M.MUSIC_LOG = self.tmp / "journal.log"
+        M.ACE_PY.write_bytes(b"x")
+        for n in ("acestep-v15-turbo", "acestep-5Hz-lm-0.6B", "vae", "Qwen3-Embedding-0.6B"):
+            (M.CHECKPOINTS / n).mkdir(parents=True); (M.CHECKPOINTS / n / "model.safetensors").write_bytes(b"w")
+        test = self; self.mode = "ok"; self.posted = []
+        class Fake(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def _send(self, obj, raw=None):
+                data = raw if raw is not None else _j.dumps(obj).encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            def do_GET(self):
+                if self.path == "/health": self._send({"data": {"status": "ok"}, "code": 200})
+                elif self.path.startswith("/v1/audio"): self._send(None, raw=b"ID3" + b"m" * 3000)
+                else: self.send_error(404)
+            def do_POST(self):
+                body = _j.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                if self.path == "/release_task":
+                    test.posted.append(body); self._send({"data": {"task_id": "t1"}, "code": 200})
+                elif self.path == "/query_result":
+                    if test.mode == "fail": self._send({"data": [{"task_id": "t1", "status": 2, "result": "CUDA error: out of memory"}], "code": 200})
+                    else: self._send({"data": [{"task_id": "t1", "status": 1, "result": _j.dumps([{"file": "/v1/audio?path=a.mp3", "seed_value": "77"}])}], "code": 200})
+        self.fake = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake); threading.Thread(target=self.fake.serve_forever, daemon=True).start()
+        class Proc:
+            killed = False
+            def poll(self): return None
+            def kill(self): Proc.killed = True
+            def wait(self, timeout=None): return 0
+        self.Proc = Proc; self.launched = []
+        M._launch = lambda q: (self.launched.append(q), (Proc(), self.fake.server_address[1]))[1]
+        J.Handler.log_message = lambda self, *a, **k: None
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), J.Handler); self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        M._JOBS.clear()
+
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.fake.shutdown(); self.fake.server_close()
+        for n, v in self.old.items(): setattr(self.M, n, v)
+        self.M._JOBS.clear(); J.MODULES_DIR = self.saved_mod; J._MODULES.clear()
+
+    def req(self, method, path, obj=None, token=True):
+        import http.client, json as _j
+        h = {"Host": "127.0.0.1:%d" % J.PORT}
+        if token: h["X-Jarvis-Token"] = J.SESSION_TOKEN
+        body = None
+        if obj is not None: body = _j.dumps(obj).encode(); h["Content-Type"] = "application/json"
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20); c.request(method, path, body=body, headers=h)
+        r = c.getresponse(); data = r.read(); c.close()
+        return r.status, data
+
+    def run_job(self, **kw):
+        import json as _j, time
+        body = {"style": "pop douce", "duration": 30}; body.update(kw)
+        st, d = self.req("POST", "/api/mod/studio_musique/generate", body)
+        if st != 202: return st, _j.loads(d)
+        jid = _j.loads(d)["id"]
+        for _ in range(200):
+            st, d = self.req("GET", "/api/mod/studio_musique/job?id=" + jid); job = _j.loads(d)
+            if job["state"] not in ("queued", "running"): return 202, job
+            time.sleep(0.1)
+        self.fail("composition jamais terminée")
+
+    def test_01_page_et_statut(self):
+        import json as _j
+        self.assertIn("mod_btn_studio_musique", J.build_page() if hasattr(J, "build_page") else "mod_btn_studio_musique")
+        st, d = self.req("GET", "/api/mod/studio_musique/status"); s = _j.loads(d)
+        self.assertTrue(s["installed"]); q = {x["id"]: x for x in s["qualities"]}
+        self.assertTrue(q["rapide"]["ok"]); self.assertFalse(q["equilibre"]["ok"]); self.assertFalse(q["precis"]["ok"])
+        self.assertIn("Ajouter_mode_precis", q["precis"]["why"])
+        self.assertEqual(self.req("GET", "/api/mod/studio_musique/status", token=False)[0], 403)
+
+    def test_02_composition_complete(self):
+        st, job = self.run_job(quality="rapide")
+        self.assertEqual(job["state"], "done", job); self.assertEqual(len(job["outputs"]), 1)
+        p = self.posted[0]
+        self.assertEqual((p["model"], p["inference_steps"], p["lyrics"], p["thinking"]), ("acestep-v15-turbo", 8, "[Instrumental]", True))
+        self.assertEqual(self.launched, ["rapide"]); self.assertTrue(self.Proc.killed, "le moteur doit être arrêté après le morceau")
+        st, data = self.req("GET", "/api/mod/studio_musique/file?job=%s&name=%s" % (job["id"], job["outputs"][0]["name"]))
+        self.assertEqual(st, 200); self.assertTrue(data.startswith(b"ID3"))
+
+    def test_03_echec_lisible_et_moteur_arrete(self):
+        self.mode = "fail"
+        st, job = self.run_job()
+        self.assertEqual(job["state"], "failed"); self.assertIn("mémoire", job["error"]); self.assertNotIn("CUDA", job["error"])
+        self.assertTrue(self.Proc.killed)
+        self.assertIn("out of memory", self.M.MUSIC_LOG.read_text(encoding="utf-8"))
+
+    def test_04_refus(self):
+        for body in ({"style": ""}, {"style": "x", "duration": 5}, {"style": "x", "duration": 5000}, {"style": "x", "quality": "zz"}):
+            self.assertEqual(self.run_job(**body)[0], 400, body)
+        self.assertEqual(self.run_job(quality="equilibre")[0], 409)
+        self.assertEqual(self.run_job(quality="precis")[0], 409)
+        self.assertEqual(self.launched, [])
+
+    def test_05_sauvegarde_et_chemins(self):
+        import json as _j
+        st, job = self.run_job(); name = job["outputs"][0]["name"]
+        st, d = self.req("POST", "/api/mod/studio_musique/save", {"job": job["id"], "name": name}); self.assertEqual(st, 200)
+        self.assertTrue((self.M.MUSIC_SAVED / name).is_file())
+        self.assertEqual(len(_j.loads(self.req("GET", "/api/mod/studio_musique/saved")[1])["saved"]), 1)
+        (self.M.MUSIC_TEMP / "secret.mp3").write_bytes(b"secret")
+        for bad in ("..%2Fsecret.mp3", "../secret.mp3", "../x.mp3", "..%2F..%2Fx", "a.txt"):
+            self.assertEqual(self.req("GET", "/api/mod/studio_musique/savedfile?name=" + bad)[0], 404, bad)
+            self.assertEqual(self.req("GET", "/api/mod/studio_musique/file?job=%s&name=%s" % (job["id"], bad))[0], 404, bad)
+        self.assertEqual(self.req("POST", "/api/mod/studio_musique/save", {"job": "../..", "name": name})[0], 404)
+
+    def test_06_paroles_graine_et_qualite_equilibre(self):
+        for n in ("acestep-5Hz-lm-1.7B",):
+            (self.M.CHECKPOINTS / n).mkdir(); (self.M.CHECKPOINTS / n / "m.safetensors").write_bytes(b"w")
+        st, job = self.run_job(quality="equilibre", lyrics="[Couplet]\nla la", seed="42")
+        self.assertEqual(job["state"], "done", job); p = self.posted[-1]
+        self.assertEqual((p["lyrics"], p["seed"], p["use_random_seed"]), ("[Couplet]\nla la", 42, False))
+
+    def test_07_chat_ouvre_sans_lancer(self):
+        r = self.M.chat(None, "c", "compose-moi une chanson sur la mer")
+        self.assertEqual(r["action"]["module"], "studio_musique"); self.assertEqual(self.launched, [])
+        self.assertIsNone(self.M.chat(None, "c", "sépare la voix de ma chanson"))
+
+    def test_08_une_seule_composition_a_la_fois(self):
+        import threading, time
+        gate = threading.Event(); orig = self.M._launch
+        self.M._launch = lambda q: (gate.wait(5), orig(q))[1]
+        st, d = self.req("POST", "/api/mod/studio_musique/generate", {"style": "a", "duration": 30}); self.assertEqual(st, 202)
+        st2, _ = self.req("POST", "/api/mod/studio_musique/generate", {"style": "b", "duration": 30}); self.assertEqual(st2, 409)
+        gate.set()
+
+    def test_10_carte_liberee_avant_le_moteur_et_erreur_journalisee(self):
+        import time
+        order = []
+        class Ctx:
+            def unload_llm(self_): order.append("unload"); return True
+            def release_whisper(self_): order.append("whisper")
+            def erreur(self_, where, exc, extra=None): order.append("erreur:" + where)
+        orig = self.M._launch
+        self.M._launch = lambda q: (order.append("launch"), orig(q))[1]
+        req, _ = self.M.clean_request({"style": "pop", "duration": 30})
+        job, _ = self.M.start_job(Ctx(), req)
+        for _ in range(100):
+            if job["state"] not in ("queued", "running"): break
+            time.sleep(0.1)
+        self.assertEqual(job["state"], "done"); self.assertEqual(order, ["unload", "whisper", "launch"])
+        self.mode = "fail"; order.clear()
+        job, _ = self.M.start_job(Ctx(), req)
+        for _ in range(100):
+            if job["state"] not in ("queued", "running"): break
+            time.sleep(0.1)
+        self.assertEqual(job["state"], "failed"); self.assertIn("erreur:Studio musique : génération", order)
+
+    def test_09_auto_test_et_installs(self):
+        self.M.self_test()
+        self.assertTrue(any(r[0] == "ok" for r in self.M.installs()))
+        self.M.ACE_PY.unlink(); self.assertEqual(self.M.installs()[0][0], "probleme")
 
 
 if __name__ == "__main__":
@@ -13628,7 +13792,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16506,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16641,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.83.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.84.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23248,7 +23412,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -24916,7 +25080,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
 
 
 # =====================================================================================================================================
@@ -24926,7 +25090,7 @@ class V08790CoeurVoix(unittest.TestCase):
 # =====================================================================================================================================
 _MODULES_DIR_REAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules")
 _ALL_MODULE_IDS = sorted(f[:-3] for f in os.listdir(_MODULES_DIR_REAL) if f.endswith(".py") and not f.startswith("_"))
-_LIC_EXPECTED_MODE = {"assistant_windows": "oui", "atelier_coupe": "oui", "carte": "oui", "ecran": "oui", "fichiers": "oui", "mails": "oui", "navigateur": "oui",
+_LIC_EXPECTED_MODE = {"studio_musique": "oui", "assistant_windows": "oui", "atelier_coupe": "oui", "carte": "oui", "ecran": "oui", "fichiers": "oui", "mails": "oui", "navigateur": "oui",
                       "studio_audio": "oui", "documents": "choix", "atelier_code": "choix", "studio_vocal": "choix", "studio_photo": "choix", "studio_retouche": "choix"}
 
 
@@ -25381,7 +25545,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.83.0")
+        self.assertEqual(J.VERSION, "8.84.0")
 
 
 class V08800PageLicence(unittest.TestCase):

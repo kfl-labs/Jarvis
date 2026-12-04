@@ -1,0 +1,632 @@
+"""Studio musique de Jarvis — module autonome (V0.1.0).
+
+Compose une chanson (ou un morceau instrumental) en local avec ACE-Step 1.5 (licence MIT), sur la carte graphique NVIDIA, sans Internet une fois installé.
+Le moteur est le serveur local d'ACE-Step (installé dans Musique\\ace-step par Installer_Studio_musique.bat). Il est lancé pour CHAQUE génération puis arrêté :
+aucune mémoire de carte n'est gardée entre deux morceaux. Avant de générer, Jarvis demande à Qwen de libérer la carte.
+Les morceaux sont TEMPORAIRES (5 gardés, effacés au démarrage suivant de Jarvis) tant qu'on n'a pas cliqué sur « Sauvegarder » (Musique\\sauvegardes).
+Chaque échec est écrit en clair dans Musique\\journal_musique.log et dans jarvis_erreurs.jsonl (« diagnostique-toi »).
+Contrat avec Jarvis : voir le commentaire « MODULES » de jarvis_chat.py.
+"""
+from pathlib import Path
+from datetime import datetime
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.1.0"}
+# Règle fondamentale 11 : ce que ce module utilise et ce que la licence en autorise.
+MODULE["licence"] = {"composants": [
+        {"id": "ace-step", "nom": "ACE-Step 1.5 (code et modèles)", "licence": "MIT (code et poids, annoncée par le dépôt et les fiches Hugging Face)", "commercial": "oui"}],
+                     "note": "Le projet demande de vérifier l'originalité du morceau, de signaler l'usage de l'IA et d'obtenir les permissions si tu adaptes une œuvre protégée : "
+                             "il décline toute responsabilité sur les ressemblances involontaires. Stable Audio 3.0 (licence communautaire, conditions de chiffre d'affaires) n'est pas encore proposé."}
+
+try:
+    import jarvis_config as _CFG
+except Exception:
+    _CFG = None
+
+
+def _data_dir(name):
+    return _CFG.data_dir(name) if _CFG else Path(__file__).resolve().parent.parent / "data" / name
+
+
+MUSIC_ROOT = _data_dir("Musique")
+ACE_DIR = MUSIC_ROOT / "ace-step"
+ACE_PY = ACE_DIR / ".venv" / "Scripts" / "python.exe"
+CHECKPOINTS = MUSIC_ROOT / "checkpoints"
+MUSIC_TEMP = MUSIC_ROOT / "temp"
+MUSIC_SAVED = MUSIC_ROOT / "sauvegardes"
+MUSIC_LOG = MUSIC_ROOT / "journal_musique.log"
+SERVER_PORT = 8771
+START_TIMEOUT = 900          # premier démarrage : chargement des modèles (secondes)
+JOB_TIMEOUT = 1800
+KEEP_JOBS = 5
+MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 10, 240, 60
+MAX_STYLE, MAX_LYRICS = 600, 4000
+JOB_ID_RE = r"[0-9]{8}_[0-9]{6}_[0-9a-f]{6}"
+FILE_RE = r"musique_[0-9a-f_]+_[0-9]+\.mp3"
+SAVED_RE = r"musique_[0-9]{8}_[0-9]{6}_[0-9a-f]{6}_[0-9]+\.mp3"
+TURBO, SFT = "acestep-v15-turbo", "acestep-v15-sft"
+LM_06, LM_17 = "acestep-5Hz-lm-0.6B", "acestep-5Hz-lm-1.7B"
+# Qualité : un seul menu, en mots simples. « dit » = le modèle qui fabrique le son, « lm » = le petit modèle qui prépare le plan de la chanson.
+QUALITIES = {
+    "rapide": {"label": "Rapide et fiable", "dit": TURBO, "lm": LM_06, "steps": 8,
+               "note": "Le plus sûr pour ta carte : quelques dizaines de secondes, le moins de risques d'erreur de mémoire."},
+    "equilibre": {"label": "Équilibré (à tester sur 12 Go)", "dit": TURBO, "lm": LM_17, "steps": 8,
+                  "note": "Un plan de chanson plus fin. Limite pour 12 Go de carte : si une erreur de mémoire apparaît, reviens à « Rapide et fiable »."},
+    "precis": {"label": "Précis (plus lent)", "dit": SFT, "lm": LM_17, "steps": 50,
+               "note": "La meilleure finesse, beaucoup plus lent. À ajouter une fois les deux premiers validés (Ajouter_mode_precis.bat)."},
+}
+DEFAULT_QUALITY = "rapide"
+LANGS = {"fr": "Français (à écouter : non confirmé par le projet)", "en": "Anglais", "es": "Espagnol", "de": "Allemand", "it": "Italien", "pt": "Portugais", "ja": "Japonais"}
+
+_JOBS = {}
+_LOCK = threading.RLock()
+_PROCESSES = {}
+_CTX = [None]
+
+
+# ------------------------------------------------------------------------------------------------ journal et messages clairs
+def _log(text):
+    try:
+        MUSIC_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(MUSIC_LOG, "a", encoding="utf-8") as fh:
+            fh.write("[" + datetime.now().strftime("%d/%m/%Y %H:%M:%S") + "] " + str(text).replace("\n", " ")[:600] + "\n")
+        if MUSIC_LOG.stat().st_size > 400_000:                      # le journal ne grossit pas sans fin
+            lines = MUSIC_LOG.read_text(encoding="utf-8", errors="replace").splitlines()[-1500:]
+            MUSIC_LOG.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def explain_error(raw):
+    """Transforme un message technique en phrase claire pour le débutant. Une cause inconnue est dite inconnue, jamais devinée."""
+    t = str(raw or "")
+    low = t.lower()
+    if "out of memory" in low or "outofmemory" in low or "cuda error: out of memory" in low:
+        return "La carte graphique n'a plus assez de mémoire. Choisis « Rapide et fiable », raccourcis la durée, ou ferme ce qui occupe la carte (jeu, autre génération)."
+    if "no module named" in low or "modulenotfounderror" in low:
+        return "Le moteur de musique est incomplet (une bibliothèque manque). Relance Installer_Studio_musique.bat : il vérifie et répare."
+    if "connection refused" in low or "winerror 10061" in low or "urlopen error" in low:
+        return "Le moteur de musique n'a pas répondu. Regarde la fin de journal_musique.log (« Si ça casse » dans la fenêtre) ; au besoin relance Installer_Studio_musique.bat."
+    if "address already in use" in low or "winerror 10048" in low or "only one usage of each socket" in low:
+        return "Le port du moteur de musique est déjà pris (une ancienne génération tourne peut-être encore). Ferme-la dans le Gestionnaire des tâches (python.exe) puis réessaie."
+    if "timed out" in low or "délai" in low:
+        return "Le moteur a mis trop de temps. Au premier lancement le chargement des modèles est long : réessaie une fois."
+    if "hf_hub" in low or "huggingface" in low or "repository not found" in low or "name resolution" in low:
+        return "Un modèle n'a pas pu être téléchargé (Internet ou Hugging Face indisponible). Réessaie, ou relance Installer_Studio_musique.bat."
+    return "Échec de la génération (cause non reconnue). Détail dans journal_musique.log : " + t.strip()[:200]
+
+
+# ------------------------------------------------------------------------------------------------ installation
+def _has_weights(path):
+    path = Path(path)
+    try:
+        return path.is_dir() and any(f.is_file() and f.suffix.lower() in (".safetensors", ".bin", ".pt") for f in path.rglob("*"))
+    except OSError:
+        return False
+
+
+def installed():
+    return ACE_PY.is_file()
+
+
+def quality_state(qid):
+    q = QUALITIES[qid]
+    if not installed():
+        return "moteur"
+    missing = [n for n in (q["dit"], q["lm"], "vae", "Qwen3-Embedding-0.6B") if not _has_weights(CHECKPOINTS / n)]
+    return "ok" if not missing else "modeles:" + ",".join(missing)
+
+
+def qualities_public():
+    out = []
+    for qid, q in QUALITIES.items():
+        st = quality_state(qid)
+        out.append({"id": qid, "label": q["label"], "note": q["note"], "ok": st == "ok",
+                    "why": "" if st == "ok" else ("moteur d'abord : Installer_Studio_musique.bat" if st == "moteur" else
+                                                  ("à ajouter : Ajouter_mode_precis.bat" if qid == "precis" else "modèle manquant : relance Installer_Studio_musique.bat"))})
+    return out
+
+
+def installs():
+    rows = []
+    if installed():
+        rows.append(("ok", "moteur de musique ACE-Step installé."))
+    else:
+        rows.append(("probleme", "moteur de musique absent : lance Installer_Studio_musique.bat (il annonce le poids avant de télécharger)."))
+    for qid in ("rapide", "equilibre", "precis"):
+        st = quality_state(qid)
+        label = QUALITIES[qid]["label"]
+        if st == "ok":
+            rows.append(("ok", "mode « " + label + " » prêt."))
+        elif st != "moteur":
+            rows.append(("info" if qid == "precis" else "attention", "mode « " + label + " » : pas encore installé."))
+    return rows
+
+
+def journaux():
+    return [("Studio musique", str(MUSIC_LOG))]
+
+
+# ------------------------------------------------------------------------------------------------ travail
+def busy():
+    with _LOCK:
+        return any(j["state"] in ("queued", "running") for j in _JOBS.values())
+
+
+def clean_request(body):
+    """Valide la demande. Retourne (dict propre, message d'erreur)."""
+    body = body if isinstance(body, dict) else {}
+    style = re.sub(r"\s+", " ", str(body.get("style") or "")).strip()
+    lyrics = str(body.get("lyrics") or "").replace("\r\n", "\n").strip()
+    if not style:
+        return None, "Décris le style du morceau (par exemple : « pop douce, piano et voix féminine »)."
+    if len(style) > MAX_STYLE:
+        return None, "La description du style est trop longue (" + str(MAX_STYLE) + " caractères au plus)."
+    if len(lyrics) > MAX_LYRICS:
+        return None, "Les paroles sont trop longues (" + str(MAX_LYRICS) + " caractères au plus)."
+    quality = str(body.get("quality") or DEFAULT_QUALITY)
+    if quality not in QUALITIES:
+        return None, "Qualité inconnue."
+    try:
+        duration = int(float(body.get("duration", DEFAULT_DURATION)))
+    except (TypeError, ValueError):
+        return None, "La durée doit être un nombre de secondes."
+    if not MIN_DURATION <= duration <= MAX_DURATION:
+        return None, "La durée doit être entre " + str(MIN_DURATION) + " et " + str(MAX_DURATION) + " secondes (au-delà, la carte de 12 Go risque de manquer de mémoire)."
+    lang = str(body.get("language") or "fr")
+    if lang not in LANGS:
+        return None, "Langue inconnue."
+    seed = body.get("seed")
+    if seed in (None, "", -1, "-1"):
+        seed = None
+    else:
+        try:
+            seed = int(seed)
+            if not 0 <= seed <= 2_000_000_000:
+                raise ValueError
+        except (TypeError, ValueError):
+            return None, "La graine doit être un nombre entre 0 et 2 000 000 000 (ou vide)."
+    return {"style": style, "lyrics": lyrics, "instrumental": bool(body.get("instrumental")) or not lyrics, "quality": quality,
+            "duration": duration, "language": lang, "seed": seed}, ""
+
+
+def task_payload(req):
+    """Ce qui est envoyé au serveur ACE-Step (POST /release_task)."""
+    q = QUALITIES[req["quality"]]
+    payload = {"prompt": req["style"], "lyrics": "[Instrumental]" if req["instrumental"] else req["lyrics"], "thinking": True,
+               "vocal_language": req["language"], "audio_format": "mp3", "audio_duration": req["duration"], "inference_steps": q["steps"],
+               "batch_size": 1, "model": q["dit"]}
+    if req["seed"] is None:
+        payload["use_random_seed"] = True
+    else:
+        payload.update({"use_random_seed": False, "seed": req["seed"]})
+    return payload
+
+
+def _http(method, url, payload=None, timeout=30, raw=False):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"} if data else {})
+    with urllib.request.urlopen(request, timeout=timeout) as resp:
+        body = resp.read()
+    return body if raw else json.loads(body.decode("utf-8", errors="replace"))
+
+
+def _launch(quality):
+    """Démarre le serveur ACE-Step (processus séparé). Retourne (process, port). Remplacé dans les tests."""
+    q = QUALITIES[quality]
+    env = dict(os.environ)
+    env.update({"ACESTEP_CHECKPOINTS_DIR": str(CHECKPOINTS), "ACESTEP_PROJECT_ROOT": str(ACE_DIR), "ACESTEP_CONFIG_PATH": q["dit"], "ACESTEP_INIT_LLM": "true",
+                "ACESTEP_LM_MODEL_PATH": q["lm"], "ACESTEP_API_HOST": "127.0.0.1", "ACESTEP_API_PORT": str(SERVER_PORT), "ACESTEP_DOWNLOAD_SOURCE": "huggingface",
+                "ACESTEP_TMPDIR": str(MUSIC_TEMP / "serveur"), "PYTHONIOENCODING": "utf-8"})
+    MUSIC_LOG.parent.mkdir(parents=True, exist_ok=True)
+    logfile = open(MUSIC_LOG, "a", encoding="utf-8", errors="replace")
+    logfile.write("[" + datetime.now().strftime("%d/%m/%Y %H:%M:%S") + "] --- démarrage du moteur (" + q["dit"] + " + " + q["lm"] + ")\n")
+    logfile.flush()
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    process = subprocess.Popen([str(ACE_PY), "-c", "from acestep.api_server import main; main()", "--host", "127.0.0.1", "--port", str(SERVER_PORT), "--init-llm",
+                                "--lm-model-path", q["lm"]], cwd=str(ACE_DIR), env=env, stdout=logfile, stderr=subprocess.STDOUT, creationflags=flags)
+    return process, SERVER_PORT
+
+
+def _stop(process):
+    if process is None:
+        return
+    try:
+        process.kill()
+    except OSError:
+        pass
+    try:
+        process.wait(timeout=20)
+    except Exception:
+        pass
+
+
+def _unwrap(answer):
+    """Les réponses d'ACE-Step ont la forme {"data": …, "code": 200, "error": null}."""
+    if isinstance(answer, dict) and "data" in answer:
+        if answer.get("code") not in (None, 200):
+            raise RuntimeError(str(answer.get("error") or "erreur du moteur"))
+        return answer["data"]
+    return answer
+
+
+def _job_view(job):
+    now = time.time()
+    return {"id": job["id"], "state": job["state"], "progress": job.get("progress", ""), "error": job.get("error", ""), "style": job["req"]["style"],
+            "quality": job["req"]["quality"], "duration": job["req"]["duration"], "outputs": [{"name": o["name"], "seed": o.get("seed"), "saved": o.get("saved", False)} for o in job["outputs"]],
+            "elapsed_s": round((job.get("ended") or now) - job["started"], 1)}
+
+
+def _run_job(ctx, job):
+    req, jid = job["req"], job["id"]
+    process = None
+    try:
+        job["state"], job["progress"] = "running", "Libération de la mémoire de la carte"
+        if ctx is not None:
+            if not ctx.unload_llm():
+                _log("Qwen n'a pas pu être déchargé (Ollama indisponible ?) : la carte est peut-être partagée.")
+            release = getattr(ctx, "release_whisper", None)
+            if callable(release):
+                release()
+        if job.get("cancelled"):
+            job["state"], job["error"] = "cancelled", "Génération annulée."
+            return
+        job["progress"] = "Démarrage du moteur de musique (le premier lancement est long)"
+        process, port = _launch(req["quality"])
+        with _LOCK:
+            _PROCESSES[jid] = process
+        base = "http://127.0.0.1:" + str(port)
+        t0 = time.time()
+        while True:
+            if job.get("cancelled"):
+                job["state"], job["error"] = "cancelled", "Génération annulée."
+                return
+            if process.poll() is not None:
+                raise RuntimeError("le moteur s'est arrêté au démarrage (code " + str(process.poll()) + ")")
+            try:
+                _http("GET", base + "/health", timeout=3)
+                break
+            except (urllib.error.URLError, OSError, ValueError):
+                if time.time() - t0 > START_TIMEOUT:
+                    raise RuntimeError("délai dépassé au démarrage du moteur")
+                time.sleep(1.5)
+        job["progress"] = "Composition en cours"
+        task = _unwrap(_http("POST", base + "/release_task", task_payload(req), timeout=60))
+        task_id = task.get("task_id") if isinstance(task, dict) else None
+        if not task_id:
+            raise RuntimeError("le moteur n'a pas donné de numéro de tâche")
+        t1 = time.time()
+        results = None
+        while results is None:
+            if job.get("cancelled"):
+                job["state"], job["error"] = "cancelled", "Génération annulée."
+                return
+            if time.time() - t1 > JOB_TIMEOUT:
+                raise RuntimeError("délai dépassé pendant la composition")
+            rows = _unwrap(_http("POST", base + "/query_result", {"task_id_list": [task_id]}, timeout=30))
+            row = rows[0] if isinstance(rows, list) and rows else {}
+            status = row.get("status")
+            if status == 1:
+                results = json.loads(row.get("result") or "[]") if isinstance(row.get("result"), str) else (row.get("result") or [])
+            elif status == 2:
+                raise RuntimeError(str(row.get("result") or "le moteur a signalé un échec")[:300])
+            else:
+                time.sleep(1.5)
+        job["progress"] = "Récupération du morceau"
+        out_dir = MUSIC_TEMP / jid
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for n, item in enumerate(results or [], 1):
+            url = str(item.get("file") or "")
+            if not url.startswith("/v1/audio"):
+                continue
+            audio = _http("GET", base + url, timeout=120, raw=True)
+            name = "musique_" + jid + "_" + str(n) + ".mp3"
+            (out_dir / name).write_bytes(audio)
+            job["outputs"].append({"name": name, "seed": str(item.get("seed_value", ""))[:30]})
+        if not job["outputs"]:
+            raise RuntimeError("le moteur n'a renvoyé aucun morceau")
+        job["state"], job["progress"] = "done", ""
+        _log("Morceau composé (" + req["quality"] + ", " + str(req["duration"]) + " s) en " + str(round(time.time() - job["started"])) + " s.")
+    except Exception as exc:
+        job["state"], job["error"] = "failed", explain_error(str(exc))
+        _log("ÉCHEC : " + type(exc).__name__ + " : " + str(exc))
+        if ctx is not None and hasattr(ctx, "erreur"):
+            try:
+                ctx.erreur("Studio musique : génération", exc, {"qualite": req["quality"], "duree": req["duration"]})
+            except Exception:
+                pass
+    finally:
+        _stop(process)
+        with _LOCK:
+            _PROCESSES.pop(jid, None)
+        job["ended"] = time.time()
+        _trim_jobs()
+
+
+def _trim_jobs():
+    with _LOCK:
+        done = [j for j in _JOBS.values() if j["state"] not in ("queued", "running")]
+        done.sort(key=lambda j: j["started"])
+        for old in done[:-KEEP_JOBS]:
+            _JOBS.pop(old["id"], None)
+            shutil.rmtree(MUSIC_TEMP / old["id"], ignore_errors=True)
+
+
+def start_job(ctx, req):
+    with _LOCK:
+        if busy():
+            return None, "Une composition est déjà en cours."
+        jid = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + secrets.token_hex(3)
+        job = {"id": jid, "state": "queued", "progress": "En attente", "req": req, "outputs": [], "started": time.time()}
+        _JOBS[jid] = job
+    threading.Thread(target=_run_job, args=(ctx, job), daemon=True).start()
+    return job, ""
+
+
+def _audio_path(jid, name):
+    if not (re.fullmatch(JOB_ID_RE, str(jid)) and re.fullmatch(FILE_RE, str(name))):
+        return None
+    path = MUSIC_TEMP / jid / name
+    return path if path.is_file() else None
+
+
+def _saved_list():
+    try:
+        files = sorted((f for f in MUSIC_SAVED.iterdir() if f.is_file() and re.fullmatch(SAVED_RE, f.name)), key=lambda f: f.stat().st_mtime, reverse=True)
+    except OSError:
+        return []
+    return [{"name": f.name, "mb": round(f.stat().st_size / 1_048_576, 1)} for f in files[:40]]
+
+
+def _wipe_temp():
+    shutil.rmtree(MUSIC_TEMP, ignore_errors=True)
+
+
+def init(ctx):
+    _CTX[0] = ctx
+    try:
+        _wipe_temp()
+    except OSError:
+        pass
+
+
+def shutdown(ctx):
+    with _LOCK:
+        processes = list(_PROCESSES.values())
+    for process in processes:
+        _stop(process)
+    _wipe_temp()
+
+
+def _log_tail(lines=25):
+    try:
+        return MUSIC_LOG.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+    except OSError:
+        return []
+
+
+# ------------------------------------------------------------------------------------------------ routes
+def _json_body(body):
+    if isinstance(body, (bytes, bytearray)):
+        try:
+            body = json.loads(bytes(body).decode("utf-8")) if body else {}
+        except ValueError:
+            return None
+    return body if isinstance(body, dict) else {}
+
+
+def handle(method, sub, query, body, ctx):
+    ctx = ctx or _CTX[0]
+    if method == "POST":
+        body = _json_body(body)
+        if body is None:
+            return 400, {"error": "Demande illisible."}, None
+    q = query if isinstance(query, dict) else {}
+    if method == "GET" and sub == "/status":
+        return 200, {"installed": installed(), "busy": busy(), "qualities": qualities_public(), "default_quality": DEFAULT_QUALITY, "languages": LANGS,
+                     "limits": {"min": MIN_DURATION, "max": MAX_DURATION, "default": DEFAULT_DURATION}, "saved_dir": str(MUSIC_SAVED)}, None
+    if method == "GET" and sub == "/jobs":
+        with _LOCK:
+            return 200, {"jobs": [_job_view(j) for j in sorted(_JOBS.values(), key=lambda j: j["started"], reverse=True)]}, None
+    if method == "GET" and sub == "/job":
+        job = _JOBS.get(str((q.get("id") or [""])[0] if isinstance(q.get("id"), list) else q.get("id") or ""))
+        return (200, _job_view(job), None) if job else (404, {"error": "Composition introuvable."}, None)
+    if method == "GET" and sub == "/file":
+        jid = str((q.get("job") or [""])[0] if isinstance(q.get("job"), list) else q.get("job") or "")
+        name = str((q.get("name") or [""])[0] if isinstance(q.get("name"), list) else q.get("name") or "")
+        path = _audio_path(jid, name)
+        return (200, path.read_bytes(), "audio/mpeg") if path else (404, {"error": "Morceau introuvable."}, None)
+    if method == "GET" and sub == "/saved":
+        return 200, {"saved": _saved_list()}, None
+    if method == "GET" and sub == "/savedfile":
+        name = str((q.get("name") or [""])[0] if isinstance(q.get("name"), list) else q.get("name") or "")
+        path = MUSIC_SAVED / name
+        return (200, path.read_bytes(), "audio/mpeg") if re.fullmatch(SAVED_RE, name) and path.is_file() else (404, {"error": "Morceau introuvable."}, None)
+    if method == "GET" and sub == "/aide":
+        return 200, {"lines": _log_tail(30), "log": str(MUSIC_LOG)}, None
+    if method == "POST" and sub == "/generate":
+        req, err = clean_request(body)
+        if err:
+            return 400, {"error": err}, None
+        st = quality_state(req["quality"])
+        if st != "ok":
+            return 409, {"error": "Ce mode n'est pas installé (" + ("lance Installer_Studio_musique.bat" if st == "moteur" else
+                                                                       ("lance Ajouter_mode_precis.bat" if req["quality"] == "precis" else "relance Installer_Studio_musique.bat")) + ")."}, None
+        job, err = start_job(ctx, req)
+        return (202, {"id": job["id"]}, None) if job else (409, {"error": err}, None)
+    if method == "POST" and sub == "/cancel":
+        job = _JOBS.get(str((body or {}).get("id", ""))) if isinstance(body, dict) else None
+        if not job or job["state"] not in ("queued", "running"):
+            return 404, {"error": "Aucune composition à annuler."}, None
+        job["cancelled"] = True
+        with _LOCK:
+            _stop(_PROCESSES.get(job["id"]))
+        return 200, {"ok": True}, None
+    if method == "POST" and sub == "/save":
+        b = body if isinstance(body, dict) else {}
+        path = _audio_path(str(b.get("job", "")), str(b.get("name", "")))
+        if path is None:
+            return 404, {"error": "Morceau introuvable (les morceaux non sauvegardés sont effacés au prochain démarrage)."}, None
+        MUSIC_SAVED.mkdir(parents=True, exist_ok=True)
+        dest = MUSIC_SAVED / path.name
+        shutil.copy2(path, dest)
+        job = _JOBS.get(str(b.get("job")))
+        for o in (job or {}).get("outputs", []):
+            if o["name"] == path.name:
+                o["saved"] = True
+        return 200, {"ok": True, "folder": str(MUSIC_SAVED), "name": dest.name}, None
+    return 404, {"error": "Route inconnue."}, None
+
+
+# ------------------------------------------------------------------------------------------------ commande par le chat
+_CHAT_RE = re.compile(r"\b(?:compose|composer|fais|fait|faire|genere|generer|cree|creer|ecris|ecrire)\b[^.!?]{0,40}?\b(?:chanson|musique|morceau|titre musical)\b(?P<rest>.*)", re.I)
+
+
+def _fold(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(s).lower()) if unicodedata.category(c) != "Mn")
+
+
+def chat(ctx, cid, message):
+    """Reconnaissance déterministe : « compose-moi une chanson … » ouvre le studio avec le style rempli. Rien n'est lancé."""
+    text = re.sub(r"\s+", " ", str(message or "")).strip()
+    folded = _fold(text)
+    if re.search(r"\b(?:separ\w*|extrai\w*|transcri\w*|couper|coupe)\b", folded):
+        return None
+    m = _CHAT_RE.search(folded)
+    if not m:
+        return None
+    rest = re.sub(r"^(?:\s*(?:de|d|sur|about|qui parle de|qui parle d)\b|\s*[:,-])+\s*", "", text[len(text) - len(m.group("rest")):] if m.group("rest") else "", flags=re.I).strip(" .!?")
+    fields = {"muStyle": rest[:MAX_STYLE]} if rest else {}
+    reply = ("D'accord, j'ouvre le Studio musique" + (" avec le style « " + rest[:80] + " »" if rest else "") +
+             ". Vérifie la durée et la qualité, puis clique sur « Composer » : je ne lance rien tout seul.")
+    return {"reply": reply, "action": {"module": "studio_musique", "champs": fields}}
+
+
+# ------------------------------------------------------------------------------------------------ page
+def body_html():
+    return r"""
+<style>
+.mu-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:760px){.mu-grid{grid-template-columns:1fr}}
+.mu-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mu-card{background:#0d1420;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}
+.mu-card audio{width:100%;margin-top:6px}.mu-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mu-act .iconbtn{font-size:11px;padding:5px 8px}
+.mu-hist{max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.mu-item{display:flex;justify-content:space-between;gap:10px;background:#0d1420;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12px}
+</style>
+<div class="panel-status" id="muStatus">Vérification…</div>
+<div class="mu-grid">
+ <section class="panel-card">
+  <h3>🎵 Composer</h3>
+  <div class="field"><label for="muStyle">Style du morceau</label><textarea id="muStyle" rows="3" maxlength="600" placeholder="Ex. pop douce, piano et voix féminine, ambiance lumineuse"></textarea></div>
+  <div class="field"><label for="muLyrics">Paroles <span class="tiny-note">— facultatif ; vide = morceau instrumental</span></label><textarea id="muLyrics" rows="5" maxlength="4000" placeholder="[Couplet 1]&#10;…"></textarea></div>
+  <div class="mu-row">
+   <div class="field"><label for="muQuality">Qualité</label><select id="muQuality"></select></div>
+   <div class="field"><label for="muDuration">Durée (secondes)</label><input id="muDuration" type="number" min="10" max="240" value="60"></div>
+   <div class="field"><label for="muLang">Langue des paroles</label><select id="muLang"></select></div>
+   <div class="field"><label for="muSeed">Graine <span class="tiny-note">— vide = au hasard</span></label><input id="muSeed" type="text" inputmode="numeric" placeholder="Ex. 1234"></div>
+  </div>
+  <div class="tiny-note" id="muQualityNote" style="margin-top:4px"></div>
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary-small" id="muGenerate" type="button">🎵 Composer</button><button class="iconbtn hidden" id="muCancel" type="button">✕ Annuler</button></div>
+  <div class="panel-status" id="muProgress"></div>
+ </section>
+ <section class="panel-card">
+  <h3>Résultat</h3>
+  <div id="muResult" class="tiny-note">Aucun morceau pour le moment.</div>
+  <h3 style="margin-top:14px">Historique</h3><div class="mu-hist" id="muHistory"></div>
+  <h3 style="margin-top:14px">Sauvegardés <span class="tiny-note" id="muSavedDir"></span></h3><div id="muSaved"></div>
+ </section>
+</div>
+<details class="panel-card" style="margin-top:12px"><summary><strong>Si ça casse</strong></summary>
+ <div class="tiny-note" style="margin-top:8px">
+  1. « La carte n'a plus assez de mémoire » : choisis « Rapide et fiable », raccourcis la durée, ferme ce qui occupe la carte.<br>
+  2. « Le moteur est incomplet » ou absent : relance <b>Installer_Studio_musique.bat</b> (il vérifie et répare, il annonce le poids avant de télécharger).<br>
+  3. « Mode précis non installé » : double-clique <b>Ajouter_mode_precis.bat</b> (téléchargement à part).<br>
+  4. Le premier lancement est long (chargement des modèles) : c'est normal.<br>
+  5. Sinon, dis « rapport de diagnostic » à Jarvis et envoie-moi <b>jarvis_rapport_diagnostic.txt</b>.<br>
+  6. Licence : ACE-Step est sous licence MIT (usage commercial permis) ; vérifie l'originalité de ce que tu publies et signale l'usage de l'IA.
+ </div>
+ <div class="mini-actions" style="margin-top:8px"><button class="iconbtn" id="muLogBtn" type="button">Voir la fin du journal</button></div><pre class="tiny-note" id="muLog" style="white-space:pre-wrap;max-height:200px;overflow:auto"></pre>
+</details>
+"""
+
+
+def script_js():
+    return r"""
+(function(){
+const B='/api/mod/studio_musique';
+const $=id=>document.getElementById(id);
+let timer=null,currentJob=null,blobUrls=[],savedUrls=[],qualities=[];
+async function api(path,opts){const r=await fetch(B+path,opts);let d=null;const ct=r.headers.get('Content-Type')||'';if(ct.indexOf('json')>=0){try{d=await r.json()}catch(e){}}return {r,d}}
+function postJson(path,obj){return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)})}
+function fmtTime(s){s=Math.round(s||0);return s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s'}
+function setProgress(msg,err){const p=$('muProgress');p.textContent=msg||'';p.classList.toggle('error',!!err)}
+function qNote(){const q=qualities.find(x=>x.id===$('muQuality').value);$('muQualityNote').textContent=q?(q.ok?q.note:q.note+' — '+q.why):''}
+async function status(){const {d}=await api('/status');if(!d)return;
+ const ql=$('muQuality'),keep=ql.value;qualities=d.qualities;ql.replaceChildren();d.qualities.forEach(q=>{const o=new Option(q.label+(q.ok?'':' (non installé)'),q.id);o.disabled=!q.ok;ql.add(o)});
+ const firstOk=d.qualities.find(q=>q.ok);ql.value=(keep&&d.qualities.some(q=>q.id===keep&&q.ok))?keep:(firstOk?firstOk.id:d.default_quality);
+ const lg=$('muLang');if(!lg.options.length)Object.entries(d.languages).forEach(([k,v])=>lg.add(new Option(v,k)));
+ $('muDuration').min=d.limits.min;$('muDuration').max=d.limits.max;$('muSavedDir').textContent='· 📂 '+d.saved_dir;qNote();
+ const s=$('muStatus');if(d.installed){s.textContent='Moteur ACE-Step prêt. Chaque composition libère d’abord la carte graphique (Jarvis décharge Qwen), puis la recharge ensuite.'}else{s.textContent='Moteur de musique non installé : double-clique sur Installer_Studio_musique.bat (il annonce le poids avant de télécharger).'}
+ $('muGenerate').disabled=!d.installed||d.busy}
+function lock(on){$('muGenerate').disabled=on;$('muCancel').classList.toggle('hidden',!on)}
+async function showResult(job){blobUrls.forEach(u=>URL.revokeObjectURL(u));blobUrls=[];const box=$('muResult');box.replaceChildren();
+ for(const o of (job.outputs||[])){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent='Terminé en '+fmtTime(job.elapsed_s)+' · graine '+(o.seed||'—');card.append(t);
+  const au=document.createElement('audio');au.controls=true;card.append(au);const act=document.createElement('div');act.className='mu-act';
+  const sv=document.createElement('button');sv.type='button';sv.className='iconbtn';sv.textContent=o.saved?'✓ Sauvegardé':'💾 Sauvegarder';sv.disabled=!!o.saved;
+  sv.addEventListener('click',async()=>{sv.disabled=true;const {r,d}=await postJson('/save',{job:job.id,name:o.name});if(r.ok){sv.textContent='✓ Sauvegardé';sv.title='Dossier : '+d.folder;loadSaved()}else{sv.disabled=false;setProgress((d&&d.error)||'Sauvegarde impossible.',true)}});
+  const dl=document.createElement('a');dl.className='iconbtn';dl.textContent='⬇ Télécharger';dl.style.textDecoration='none';dl.download=o.name;act.append(sv,dl);card.append(act);box.append(card);
+  try{const r=await fetch(B+'/file?job='+encodeURIComponent(job.id)+'&name='+encodeURIComponent(o.name));if(!r.ok)throw new Error();const u=URL.createObjectURL(await r.blob());blobUrls.push(u);au.src=u;dl.href=u}catch(e){t.textContent='Morceau illisible (effacé ?)'}}}
+function renderHistory(jobs){const h=$('muHistory');h.replaceChildren();if(!jobs.length){h.innerHTML='<div class="tiny-note">Aucune composition pour le moment.</div>';return}
+ jobs.forEach(j=>{const row=document.createElement('div');row.className='mu-item';const t=document.createElement('span');t.textContent=(j.state==='done'?'✔ ':j.state==='failed'?'✘ ':j.state==='cancelled'?'⏹ ':'… ')+j.style.slice(0,60)+' · '+j.duration+' s';row.append(t);
+  if(j.state==='done'){const b=document.createElement('button');b.type='button';b.className='iconbtn';b.textContent='Revoir';b.addEventListener('click',()=>showResult(j));row.append(b)}h.append(row)})}
+async function loadHistory(){const {d}=await api('/jobs');if(d)renderHistory(d.jobs||[]);return d?d.jobs||[]:[]}
+async function loadSaved(){const {d}=await api('/saved');if(!d)return;savedUrls.forEach(u=>URL.revokeObjectURL(u));savedUrls=[];const box=$('muSaved');box.replaceChildren();
+ if(!d.saved.length){box.innerHTML='<div class="tiny-note">Aucun morceau sauvegardé.</div>';return}
+ for(const it of d.saved){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent=it.name+' · '+it.mb+' Mo';const au=document.createElement('audio');au.controls=true;card.append(t,au);box.append(card);
+  try{const r=await fetch(B+'/savedfile?name='+encodeURIComponent(it.name));if(!r.ok)throw new Error();const u=URL.createObjectURL(await r.blob());savedUrls.push(u);au.src=u}catch(e){t.textContent=it.name+' (illisible)'}}}
+async function poll(){if(!currentJob)return;const {d}=await api('/job?id='+encodeURIComponent(currentJob));if(!d){timer=setTimeout(poll,2500);return}
+ if(d.state==='queued'||d.state==='running'){setProgress((d.progress||'En cours')+' · '+fmtTime(d.elapsed_s));timer=setTimeout(poll,2000);return}
+ lock(false);currentJob=null;await status();
+ if(d.state==='done'){setProgress('');await showResult(d)}else if(d.state==='cancelled'){setProgress('Composition annulée.')}else{setProgress(d.error||'Échec de la composition.',true)}
+ loadHistory()}
+$('muQuality').addEventListener('change',qNote);
+$('muGenerate').addEventListener('click',async()=>{setProgress('');const {r,d}=await postJson('/generate',{style:$('muStyle').value,lyrics:$('muLyrics').value,quality:$('muQuality').value,duration:$('muDuration').value,language:$('muLang').value,seed:$('muSeed').value});
+ if(!r.ok){setProgress((d&&d.error)||'Demande refusée.',true);return}currentJob=d.id;lock(true);setProgress('En attente…');clearTimeout(timer);poll()});
+$('muCancel').addEventListener('click',async()=>{if(currentJob)await postJson('/cancel',{id:currentJob})});
+$('muLogBtn').addEventListener('click',async()=>{const {d}=await api('/aide');$('muLog').textContent=d&&d.lines&&d.lines.length?d.lines.join('\n'):'Journal vide pour le moment.'});
+async function onOpen(){await status();await loadHistory();await loadSaved()}
+function onAction(a){onOpen();const f=(a&&a.champs)||{};if(f.muStyle)$('muStyle').value=f.muStyle}
+window.JarvisModules=window.JarvisModules||{};window.JarvisModules.studio_musique={onOpen:onOpen,onAction:onAction};
+})();
+"""
+
+
+# ------------------------------------------------------------------------------------------------ auto-test (sans carte, sans réseau)
+def self_test():
+    req, err = clean_request({"style": "pop douce", "duration": 60})
+    assert req and not err and req["instrumental"] is True and req["quality"] == "rapide", (req, err)
+    assert clean_request({"style": ""})[0] is None and clean_request({"style": "x", "duration": 5})[0] is None and clean_request({"style": "x", "duration": 9999})[0] is None
+    assert clean_request({"style": "x", "quality": "zzz"})[0] is None and clean_request({"style": "x", "seed": "abc"})[0] is None and clean_request({"style": "x", "language": "xx"})[0] is None
+    full, _ = clean_request({"style": "rock", "lyrics": "[Couplet]\nla la", "quality": "precis", "seed": "42", "language": "en", "duration": 30})
+    p = task_payload(full)
+    assert p["model"] == SFT and p["inference_steps"] == 50 and p["seed"] == 42 and p["use_random_seed"] is False and p["lyrics"].startswith("[Couplet]") and p["thinking"] is True, p
+    p2 = task_payload(req)
+    assert p2["model"] == TURBO and p2["lyrics"] == "[Instrumental]" and p2["use_random_seed"] is True and "seed" not in p2 and p2["inference_steps"] == 8, p2
+    assert QUALITIES["rapide"]["lm"] == LM_06 and QUALITIES["equilibre"]["lm"] == LM_17 and QUALITIES["precis"]["dit"] == SFT
+    assert "mémoire" in explain_error("CUDA error: out of memory") and "Installer_Studio_musique" in explain_error("No module named torch") and "non reconnue" in explain_error("???")
+    assert _audio_path("../x", "musique_a_1.mp3") is None and _audio_path("20260101_000000_abcdef", "../../x.mp3") is None
+    r = chat(None, "t", "compose-moi une chanson douce sur la mer")
+    assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "mer" in r["action"]["champs"]["muStyle"] and "je ne lance rien" in r["reply"], r
+    assert chat(None, "t", "sépare la voix de cette chanson") is None and chat(None, "t", "bonjour") is None
+    assert "licence" in MODULE and MODULE["licence"]["composants"][0]["commercial"] == "oui"
