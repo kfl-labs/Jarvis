@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.1.0"}
+MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.1.1"}
 # Règle fondamentale 11 : ce que ce module utilise et ce que la licence en autorise.
 MODULE["licence"] = {"composants": [
         {"id": "ace-step", "nom": "ACE-Step 1.5 (code et modèles)", "licence": "MIT (code et poids, annoncée par le dépôt et les fiches Hugging Face)", "commercial": "oui"}],
@@ -93,6 +93,8 @@ def explain_error(raw):
     low = t.lower()
     if "out of memory" in low or "outofmemory" in low or "cuda error: out of memory" in low:
         return "La carte graphique n'a plus assez de mémoire. Choisis « Rapide et fiable », raccourcis la durée, ou ferme ce qui occupe la carte (jeu, autre génération)."
+    if "no file named" in low or "5hz lm init failed" in low or "error initializing 5hz lm" in low:
+        return "Un modèle de musique est introuvable à l'endroit où le moteur le cherche. Relance Installer_Studio_musique.bat : il répare le lien vers les modèles."
     if "no module named" in low or "modulenotfounderror" in low:
         return "Le moteur de musique est incomplet (une bibliothèque manque). Relance Installer_Studio_musique.bat : il vérifie et répare."
     if "connection refused" in low or "winerror 10061" in low or "urlopen error" in low:
@@ -151,6 +153,38 @@ def installs():
         elif st != "moteur":
             rows.append(("info" if qid == "precis" else "attention", "mode « " + label + " » : pas encore installé."))
     return rows
+
+
+def jobs():
+    """Compositions en cours ou en attente, pour le bandeau « Tâches en cours » de Jarvis."""
+    out = []
+    try:
+        with _LOCK:
+            rows = [(j["id"], j["state"], j["req"]["style"], j.get("progress", ""), j["req"]["duration"], j["started"]) for j in _JOBS.values() if j["state"] in ("queued", "running")]
+        for jid, state, style, progress, duration, started in rows[:2]:
+            detail = (("en attente" if state == "queued" else (progress or "en cours")) + " — " + str(round(time.time() - started)) + " s — " + style[:50])
+            out.append({"id": str(jid), "titre": "🎵 Studio musique : composition de " + str(duration) + " s", "detail": detail,
+                        "stop": "/api/mod/studio_musique/cancel", "stop_body": {"id": jid}})
+    except Exception:
+        return out
+    return out
+
+
+def emergency_stop():
+    """Arrêt d'urgence de Jarvis : annule la composition en cours et arrête le moteur."""
+    names = []
+    try:
+        with _LOCK:
+            for j in _JOBS.values():
+                if j["state"] in ("queued", "running"):
+                    j["cancelled"] = True
+                    names.append(j["id"])
+            processes = list(_PROCESSES.values())
+        for process in processes:
+            _stop(process)
+    except Exception:
+        return []
+    return ["Studio musique : composition en cours"] if names else []
 
 
 def journaux():
@@ -221,8 +255,36 @@ def _http(method, url, payload=None, timeout=30, raw=False):
     return body if raw else json.loads(body.decode("utf-8", errors="replace"))
 
 
+def _ensure_checkpoints_link():
+    """Le serveur ACE-Step cherche ses modèles dans <moteur>\\checkpoints, quoi qu'on lui dise. Les modèles sont dans Musique\\checkpoints :
+    on fait donc de <moteur>\\checkpoints un lien (jonction Windows) vers eux. Un vrai dossier déjà là est RENOMMÉ (checkpoints_ancien), jamais effacé."""
+    link, target = ACE_DIR / "checkpoints", CHECKPOINTS
+    target.mkdir(parents=True, exist_ok=True)
+    try:
+        if os.path.lexists(link) and (os.path.islink(link) or getattr(os.path, "isjunction", lambda _p: False)(link)):
+            if Path(os.path.realpath(link)) == Path(os.path.realpath(target)):
+                return
+            os.rmdir(link) if os.name == "nt" else os.unlink(link)         # ancien lien vers ailleurs : on le retire (pas les fichiers)
+        if os.path.lexists(link):
+            old, n = ACE_DIR / "checkpoints_ancien", 1
+            while os.path.lexists(old):
+                n += 1
+                old = ACE_DIR / ("checkpoints_ancien" + str(n))
+            os.rename(link, old)
+            _log("Ancien dossier checkpoints renommé en " + old.name + " (tu peux le supprimer pour récupérer de la place).")
+        if os.name == "nt":
+            done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if done.returncode != 0:
+                raise OSError((done.stdout + done.stderr).strip()[:200])
+        else:
+            os.symlink(target, link, target_is_directory=True)
+    except OSError as exc:
+        raise RuntimeError("impossible de relier les modèles au moteur (" + str(exc) + ")")
+
+
 def _launch(quality):
     """Démarre le serveur ACE-Step (processus séparé). Retourne (process, port). Remplacé dans les tests."""
+    _ensure_checkpoints_link()
     q = QUALITIES[quality]
     env = dict(os.environ)
     env.update({"ACESTEP_CHECKPOINTS_DIR": str(CHECKPOINTS), "ACESTEP_PROJECT_ROOT": str(ACE_DIR), "ACESTEP_CONFIG_PATH": q["dit"], "ACESTEP_INIT_LLM": "true",
@@ -260,6 +322,15 @@ def _unwrap(answer):
     return answer
 
 
+def _log_since(offset):
+    try:
+        with open(MUSIC_LOG, "rb") as fh:
+            fh.seek(max(0, offset))
+            return fh.read().decode("utf-8", errors="replace")[-6000:]
+    except OSError:
+        return ""
+
+
 def _job_view(job):
     now = time.time()
     return {"id": job["id"], "state": job["state"], "progress": job.get("progress", ""), "error": job.get("error", ""), "style": job["req"]["style"],
@@ -282,6 +353,10 @@ def _run_job(ctx, job):
             job["state"], job["error"] = "cancelled", "Génération annulée."
             return
         job["progress"] = "Démarrage du moteur de musique (le premier lancement est long)"
+        try:
+            job["log_offset"] = MUSIC_LOG.stat().st_size
+        except OSError:
+            job["log_offset"] = 0
         process, port = _launch(req["quality"])
         with _LOCK:
             _PROCESSES[jid] = process
@@ -338,7 +413,14 @@ def _run_job(ctx, job):
         job["state"], job["progress"] = "done", ""
         _log("Morceau composé (" + req["quality"] + ", " + str(req["duration"]) + " s) en " + str(round(time.time() - job["started"])) + " s.")
     except Exception as exc:
-        job["state"], job["error"] = "failed", explain_error(str(exc))
+        if job.get("cancelled"):
+            job["state"], job["error"] = "cancelled", "Génération annulée."
+            return
+        message = explain_error(str(exc))
+        if "non reconnue" in message:                      # le message du moteur ne dit rien : on cherche dans son journal
+            deeper = explain_error(_log_since(job.get("log_offset", 0)))
+            message = message if "non reconnue" in deeper else deeper
+        job["state"], job["error"] = "failed", message
         _log("ÉCHEC : " + type(exc).__name__ + " : " + str(exc))
         if ctx is not None and hasattr(ctx, "erreur"):
             try:
@@ -629,4 +711,5 @@ def self_test():
     r = chat(None, "t", "compose-moi une chanson douce sur la mer")
     assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "mer" in r["action"]["champs"]["muStyle"] and "je ne lance rien" in r["reply"], r
     assert chat(None, "t", "sépare la voix de cette chanson") is None and chat(None, "t", "bonjour") is None
+    assert "introuvable" in explain_error("Error no file named model.safetensors found in directory x") and callable(jobs) and jobs() == []
     assert "licence" in MODULE and MODULE["licence"]["composants"][0]["commercial"] == "oui"

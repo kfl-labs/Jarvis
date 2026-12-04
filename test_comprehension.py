@@ -9151,6 +9151,53 @@ class V0884StudioMusique(unittest.TestCase):
             time.sleep(0.1)
         self.assertEqual(job["state"], "failed"); self.assertIn("erreur:Studio musique : génération", order)
 
+    def test_11_taches_en_cours_et_arret_d_urgence(self):
+        import threading, time
+        self.assertEqual(self.M.jobs(), [])
+        gate = threading.Event(); orig = self.M._launch
+        self.M._launch = lambda q: (gate.wait(5), orig(q))[1]
+        st, d = self.req("POST", "/api/mod/studio_musique/generate", {"style": "rock", "duration": 30}); self.assertEqual(st, 202)
+        rows = self.M.jobs()
+        self.assertEqual(len(rows), 1); self.assertIn("Studio musique", rows[0]["titre"]); self.assertEqual(rows[0]["stop"], "/api/mod/studio_musique/cancel")
+        self.assertRegex(rows[0]["stop"], r"^/api/mod/studio_musique/[a-z0-9_/-]{1,40}$")
+        self.assertTrue(self.M.emergency_stop())
+        gate.set()
+        for _ in range(100):
+            if not self.M.busy(): break
+            time.sleep(0.1)
+        self.assertEqual(self.M.jobs(), []); self.assertEqual(self.M.emergency_stop(), [])
+        self.assertEqual(list(self.M._JOBS.values())[0]["state"], "cancelled")
+
+    def test_12_lien_vers_les_modeles(self):
+        ace = self.M.ACE_DIR; (ace / "checkpoints" / "vae").mkdir(parents=True); (ace / "checkpoints" / "vae" / "dup.bin").write_bytes(b"d")
+        self.M._ensure_checkpoints_link()
+        self.assertTrue((ace / "checkpoints" / "acestep-v15-turbo" / "model.safetensors").is_file(), "le moteur voit les vrais modèles")
+        self.assertTrue((ace / "checkpoints_ancien" / "vae" / "dup.bin").is_file(), "l'ancien dossier est renommé, pas effacé")
+        calls = []; real_launch = self.old["_launch"]; saved_popen = self.M.subprocess.Popen
+        self.M.subprocess.Popen = lambda *a, **k: calls.append((a, k)) or object()
+        try:
+            shutil_rm = __import__("shutil").rmtree; shutil_rm(ace / "checkpoints", ignore_errors=True) if (ace / "checkpoints").is_symlink() is False else (ace / "checkpoints").unlink()
+            real_launch("rapide")
+        finally:
+            self.M.subprocess.Popen = saved_popen
+        self.assertEqual(len(calls), 1); self.assertTrue((ace / "checkpoints" / "acestep-v15-turbo").is_dir(), "_launch refait le lien avant de lancer le moteur")
+        self.assertEqual(calls[0][1]["env"]["ACESTEP_CONFIG_PATH"], "acestep-v15-turbo")
+        self.M._ensure_checkpoints_link()   # deuxième appel : rien ne bouge
+        self.assertTrue((ace / "checkpoints_ancien" / "vae" / "dup.bin").is_file()); self.assertFalse((ace / "checkpoints_ancien2").exists())
+
+    def test_13_cause_lue_dans_le_journal_du_moteur(self):
+        orig = self.M._launch
+        def launch(q):
+            with open(self.M.MUSIC_LOG, "a", encoding="utf-8") as fh:
+                fh.write("OSError: Error no file named model.safetensors found in directory x\n")
+            return orig(q)
+        self.M._launch = launch; self.mode = "vide"
+        import json as _j
+        orig_http = self.M._http
+        self.M._http = lambda m, u, p=None, timeout=30, raw=False: ({"data": [{"task_id": "t1", "status": 2, "result": "{\"stage\": \"failed\"}"}], "code": 200} if u.endswith("/query_result") else orig_http(m, u, p, timeout, raw))
+        st, job = self.run_job()
+        self.assertEqual(job["state"], "failed"); self.assertIn("introuvable", job["error"]); self.assertNotIn("stage", job["error"])
+
     def test_09_auto_test_et_installs(self):
         self.M.self_test()
         self.assertTrue(any(r[0] == "ok" for r in self.M.installs()))
