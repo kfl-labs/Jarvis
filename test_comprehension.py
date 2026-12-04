@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -13628,7 +13628,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16342,7 +16342,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16477,7 +16477,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.82.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.83.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23248,7 +23248,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -24916,7 +24916,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
 
 
 # =====================================================================================================================================
@@ -25381,7 +25381,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.82.0")
+        self.assertEqual(J.VERSION, "8.83.0")
 
 
 class V08800PageLicence(unittest.TestCase):
@@ -25777,3 +25777,33 @@ class V0882CoeurPhrasesEtCarnet(unittest.TestCase):
         page = J.render_page()
         self.assertIn("btn.id='phrasesButton'", page); self.assertIn("/api/phrases", page); self.assertIn('id="setCarnet"', page)
         self.assertLess(page.index("btn.id='phrasesButton'"), page.index("btn.id='ideaButton'"), "le bouton est juste à côté de l'ampoule")
+
+
+# V8.83.0 : pilotage minimal — journaux lisibles même mal encodés, vieilles erreurs déclassées, manuel d'exploitation présent
+class V0883Pilotage(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.d = pathlib.Path(tempfile.mkdtemp(prefix="jarvis_pilot_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_01_journal_utf16_redevient_lisible(self):
+        p = self.d / "j.log"
+        p.write_bytes("[03/12] Installer\r\n".encode("utf-8") + "Requirement already satisfied: pypdf\r\nAu caractère Ligne:1 : erreur de test\r\n".encode("utf-16"))
+        lines = J._v881_log_tail(p)
+        self.assertTrue(any("Requirement already satisfied: pypdf" in l for l in lines), lines); self.assertFalse(any("\x00" in l for l in lines))
+        state, text = J._v881_log_summary("Installations", p); self.assertEqual(state, "attention"); self.assertIn("erreur de test", text); self.assertNotIn("\x00", text)
+
+    def test_02_erreur_recente_alerte_et_erreur_ancienne_information(self):
+        p = self.d / "j.log"; p.write_text("tout va bien\nERROR : service tombé\n", encoding="utf-8")
+        self.assertEqual(J._v881_log_summary("Service", p)[0], "attention")
+        old = time.time() - 80 * 3600; os.utime(p, (old, old))
+        state, text = J._v881_log_summary("Service", p); self.assertEqual(state, "info"); self.assertIn("ancienne erreur", text); self.assertIn("service tombé", text)
+        p.write_text("tout va bien\n", encoding="utf-8"); os.utime(p, (old, old)); self.assertEqual(J._v881_log_summary("Service", p)[0], "ok")
+
+    def test_03_le_manuel_d_exploitation_cite_les_vrais_fichiers_et_les_regles(self):
+        txt = open(os.path.join(os.path.dirname(os.path.abspath(J.__file__)), "MANUEL_OPERATEUR.md"), encoding="utf-8").read()
+        for need in ("jarvis_rapport_diagnostic.txt", "jarvis_erreurs.jsonl", "jarvis_installation.log", "cmp", "sauvegard", "jamais devinée", "Ne jamais lire les conversations".lower()):
+            self.assertIn(need.lower(), txt.lower(), need)
+        self.assertNotIn("Alex", txt); self.assertNotIn("Kevin", txt); self.assertNotRegex(txt, r"[A-Z]:\\")

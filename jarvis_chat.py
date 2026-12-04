@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.82.0"
+VERSION = "8.83.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -16277,13 +16277,19 @@ def _v881_probe_installs():
     return out
 
 
+_V883_ANCIEN_S = 72 * 3600
+
+
 def _v881_log_tail(path, max_bytes=60000):
     p = Path(path)
     with open(p, "rb") as fh:
         fh.seek(0, 2)
         size = fh.tell()
         fh.seek(max(size - max_bytes, 0))
-        return fh.read().decode("utf-8", errors="replace").splitlines()
+        raw = fh.read()
+    if b"\x00" in raw:                                   # V8.83 : un journal écrit en UTF-16 (ancien Tee-Object de PowerShell) redevient lisible
+        raw = raw.replace(b"\xff\xfe", b"").replace(b"\x00", b"")
+    return raw.decode("utf-8", errors="replace").splitlines()
 
 
 def _v881_log_summary(name, path):
@@ -16294,6 +16300,8 @@ def _v881_log_summary(name, path):
         lines = _v881_log_tail(p)
         age = _v851_ago(time.time() - p.stat().st_mtime)
         bad = [l.strip() for l in lines if re.search(r"traceback|error|erreur|exception|failed|echec|échec", l, re.I)]
+        if bad and time.time() - p.stat().st_mtime > _V883_ANCIEN_S:       # V8.83 : une erreur dans un journal inactif depuis des jours n'est pas une alerte
+            return ("info", str(name) + " (" + p.name + ", écrit " + age + ") : ancienne erreur, journal inactif depuis, à ignorer si tout marche : " + bad[-1][:160])
         if bad:
             return ("attention", str(name) + " (" + p.name + ", écrit " + age + ") : dernière ligne d'erreur : " + bad[-1][:200])
         return ("ok", str(name) + " (" + p.name + ", écrit " + age + ") : aucune erreur dans la fin du journal.")
