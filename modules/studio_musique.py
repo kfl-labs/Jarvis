@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.1.1"}
+MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.2.0"}
 # Règle fondamentale 11 : ce que ce module utilise et ce que la licence en autorise.
 MODULE["licence"] = {"composants": [
         {"id": "ace-step", "nom": "ACE-Step 1.5 (code et modèles)", "licence": "MIT (code et poids, annoncée par le dépôt et les fiches Hugging Face)", "commercial": "oui"}],
@@ -49,7 +49,7 @@ SERVER_PORT = 8771
 START_TIMEOUT = 900          # premier démarrage : chargement des modèles (secondes)
 JOB_TIMEOUT = 1800
 KEEP_JOBS = 5
-MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 10, 240, 60
+MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 10, 240, 90
 MAX_STYLE, MAX_LYRICS = 600, 4000
 JOB_ID_RE = r"[0-9]{8}_[0-9]{6}_[0-9a-f]{6}"
 FILE_RE = r"musique_[0-9a-f_]+_[0-9]+\.mp3"
@@ -67,6 +67,40 @@ QUALITIES = {
 }
 DEFAULT_QUALITY = "rapide"
 LANGS = {"fr": "Français (à écouter : non confirmé par le projet)", "en": "Anglais", "es": "Espagnol", "de": "Allemand", "it": "Italien", "pt": "Portugais", "ja": "Japonais"}
+
+# Préréglages de style : mots-clés ANGLAIS (le modèle les comprend mieux que du français). « confirme » = validé par un vrai essai de l'utilisateur ; les autres sont à confirmer.
+GENRES = [
+    {"id": "techno", "label": "Techno", "style": "techno, 130 bpm, driving four-on-the-floor kick, dark analog synth bassline, hypnotic, club, male vocal", "confirme": True,
+     "conseil": "Pour de la techno, peu de paroles : une ou deux phrases répétées marchent mieux."},
+    {"id": "rap", "label": "Rap / hip-hop", "style": "hip-hop, trap beat, heavy 808 bass, crisp hi-hats, male rapper, aggressive flow", "confirme": True,
+     "conseil": "Dans les paroles, écris Couplet - spoken word (le bouton d'aide traduit « Couplet » en [Verse])."},
+    {"id": "metal", "label": "Metal", "style": "heavy metal, distorted electric guitars, double bass drums, aggressive male vocal, powerful, raspy", "confirme": True,
+     "conseil": "Ajoute « raspy vocal » dans la balise du couplet et « aggressive » dans celle du refrain."},
+    {"id": "funk", "label": "Funk", "style": "funk, slap bass, tight rhythm guitar, brass section, groovy, upbeat, male vocal", "confirme": False, "conseil": ""},
+    {"id": "reggae", "label": "Reggae", "style": "reggae, offbeat guitar skank, deep bass, laid-back groove, warm organ, male vocal", "confirme": False, "conseil": ""},
+    {"id": "classique", "label": "Classique / orchestral", "style": "classical orchestral, strings, piano, woodwinds, elegant, emotional, instrumental", "confirme": False,
+     "conseil": "Laisse les paroles vides : morceau instrumental."},
+    {"id": "jazz", "label": "Jazz", "style": "smooth jazz, upright bass, brushed drums, piano, warm saxophone, relaxed, late night, male vocal", "confirme": False, "conseil": ""},
+    {"id": "pop", "label": "Pop", "style": "modern pop, catchy melody, bright synths, punchy drums, uplifting, female vocal", "confirme": False, "conseil": ""},
+    {"id": "rock", "label": "Rock", "style": "classic rock, electric guitars, driving drums, bass guitar, energetic, anthemic chorus, male vocal", "confirme": False, "conseil": ""},
+    {"id": "blues", "label": "Blues", "style": "blues, slow tempo, expressive electric guitar, shuffle drums, warm, soulful male vocal", "confirme": False, "conseil": ""},
+    {"id": "disco", "label": "Disco", "style": "disco, four-on-the-floor beat, funky bass, string section, shimmering guitar, danceable, female vocal", "confirme": False, "conseil": ""},
+    {"id": "electro", "label": "Électro / house", "style": "house, electronic, pulsing bass, bright synth lead, four-on-the-floor kick, energetic, festival", "confirme": False, "conseil": ""},
+    {"id": "synthwave", "label": "Synthwave 80s", "style": "80s synthwave, retro analog synths, gated drums, nostalgic, neon, driving bass, male vocal", "confirme": False, "conseil": ""},
+    {"id": "chiptune", "label": "Chiptune / jeu vidéo", "style": "chiptune adventure, joyful retro video game melody, 8-bit synths, bouncy bass, upbeat, catchy chorus", "confirme": False, "conseil": ""},
+    {"id": "lofi", "label": "Lo-fi calme", "style": "lo-fi hip-hop, mellow, dusty drums, warm electric piano, vinyl crackle, relaxed, instrumental", "confirme": False,
+     "conseil": "Laisse les paroles vides : morceau instrumental."},
+    {"id": "folk", "label": "Folk acoustique", "style": "acoustic folk, fingerpicked guitar, warm, intimate, gentle percussion, storytelling, male vocal", "confirme": False, "conseil": ""},
+    {"id": "country", "label": "Country", "style": "country, acoustic guitar, steel guitar, upbeat rhythm, warm, sing-along chorus, male vocal", "confirme": False, "conseil": ""},
+    {"id": "cinema", "label": "Musique de film", "style": "cinematic, epic orchestral, powerful percussion, soaring strings, brass, dramatic, building tension, instrumental", "confirme": False,
+     "conseil": "Laisse les paroles vides : morceau instrumental."},
+]
+STYLE_SYSTEM = ("Tu traduis une description de musique, écrite en français, en mots-clés ANGLAIS pour un générateur de musique. "
+                "Réponds UNIQUEMENT par une liste de 6 à 12 mots-clés anglais séparés par des virgules, sans phrase, sans guillemets, sans explication. "
+                "Couvre : le genre, l'ambiance, les instruments, le tempo, et la voix (« male vocal », « female vocal », « no vocals » ou « choir »). "
+                "Si l'utilisateur précise une voix d'homme, écris « male vocal » ; une voix de femme, « female vocal ». "
+                "Ne rajoute ni genre ni instrument que l'utilisateur n'a pas évoqués, sauf pour compléter naturellement. Garde tel quel un nom d'artiste cité.")
+MAX_ARTIST = 60
 
 _JOBS = {}
 _LOCK = threading.RLock()
@@ -94,7 +128,7 @@ def explain_error(raw):
     if "out of memory" in low or "outofmemory" in low or "cuda error: out of memory" in low:
         return "La carte graphique n'a plus assez de mémoire. Choisis « Rapide et fiable », raccourcis la durée, ou ferme ce qui occupe la carte (jeu, autre génération)."
     if "no file named" in low or "5hz lm init failed" in low or "error initializing 5hz lm" in low:
-        return "Un modèle de musique est introuvable à l'endroit où le moteur le cherche. Relance Installer_Studio_musique.bat : il répare le lien vers les modèles."
+        return "Un modèle de musique est introuvable à l'endroit où le moteur le cherche. Relance Installer_Studio_musique.bat (ou Ajouter_mode_precis.bat pour le mode Précis) : ils vérifient les modèles et reprennent un téléchargement interrompu."
     if "no module named" in low or "modulenotfounderror" in low:
         return "Le moteur de musique est incomplet (une bibliothèque manque). Relance Installer_Studio_musique.bat : il vérifie et répare."
     if "connection refused" in low or "winerror 10061" in low or "urlopen error" in low:
@@ -109,12 +143,27 @@ def explain_error(raw):
 
 
 # ------------------------------------------------------------------------------------------------ installation
-def _has_weights(path):
-    path = Path(path)
+# Fichier de poids attendu pour chaque modèle et taille minimale (octets) : un dossier qui ne contient qu'un petit fichier ou un reste de téléchargement n'est PAS installé.
+WEIGHT_FILES = {"acestep-v15-turbo": ("model.safetensors", 3_000_000_000), "acestep-v15-sft": ("model.safetensors", 1_500_000_000),
+                "acestep-5Hz-lm-0.6B": ("model.safetensors", 1_000_000_000), "acestep-5Hz-lm-1.7B": ("model.safetensors", 3_000_000_000),
+                "vae": ("diffusion_pytorch_model.safetensors", 300_000_000), "Qwen3-Embedding-0.6B": ("model.safetensors", 1_000_000_000)}
+
+
+def model_state(name):
+    """'ok', 'absent' ou 'incomplet' pour un modèle du dossier checkpoints."""
+    folder = Path(CHECKPOINTS) / name
+    wanted, minimum = WEIGHT_FILES.get(name, ("model.safetensors", 1))
     try:
-        return path.is_dir() and any(f.is_file() and f.suffix.lower() in (".safetensors", ".bin", ".pt") for f in path.rglob("*"))
+        if not folder.is_dir():
+            return "absent"
+        if any(folder.rglob("*.incomplete")):
+            return "incomplet"
+        weights = folder / wanted
+        if not weights.is_file():
+            return "incomplet" if any(folder.iterdir()) else "absent"
+        return "ok" if weights.stat().st_size >= minimum else "incomplet"
     except OSError:
-        return False
+        return "absent"
 
 
 def installed():
@@ -125,17 +174,28 @@ def quality_state(qid):
     q = QUALITIES[qid]
     if not installed():
         return "moteur"
-    missing = [n for n in (q["dit"], q["lm"], "vae", "Qwen3-Embedding-0.6B") if not _has_weights(CHECKPOINTS / n)]
+    states = [(n, model_state(n)) for n in (q["dit"], q["lm"], "vae", "Qwen3-Embedding-0.6B")]
+    if any(st == "incomplet" for _n, st in states):
+        return "incomplet:" + ",".join(n for n, st in states if st == "incomplet")
+    missing = [n for n, st in states if st == "absent"]
     return "ok" if not missing else "modeles:" + ",".join(missing)
+
+
+def fix_hint(qid, state):
+    """Phrase claire : quoi faire quand un mode n'est pas prêt."""
+    if state == "moteur":
+        return "installe d'abord le moteur : Installer_Studio_musique.bat"
+    bat = "Ajouter_mode_precis.bat" if QUALITIES[qid]["dit"] == SFT and ("acestep-v15-sft" in state) else "Installer_Studio_musique.bat"
+    if state.startswith("incomplet"):
+        return "téléchargement incomplet : relance " + bat + " (il reprend et vérifie)"
+    return "modèle manquant : lance " + bat
 
 
 def qualities_public():
     out = []
     for qid, q in QUALITIES.items():
         st = quality_state(qid)
-        out.append({"id": qid, "label": q["label"], "note": q["note"], "ok": st == "ok",
-                    "why": "" if st == "ok" else ("moteur d'abord : Installer_Studio_musique.bat" if st == "moteur" else
-                                                  ("à ajouter : Ajouter_mode_precis.bat" if qid == "precis" else "modèle manquant : relance Installer_Studio_musique.bat"))})
+        out.append({"id": qid, "label": q["label"], "note": q["note"], "ok": st == "ok", "why": "" if st == "ok" else fix_hint(qid, st)})
     return out
 
 
@@ -151,7 +211,7 @@ def installs():
         if st == "ok":
             rows.append(("ok", "mode « " + label + " » prêt."))
         elif st != "moteur":
-            rows.append(("info" if qid == "precis" else "attention", "mode « " + label + " » : pas encore installé."))
+            rows.append(("info" if (qid == "precis" and st.startswith("modeles")) else "attention", "mode « " + label + " » : " + fix_hint(qid, st) + "."))
     return rows
 
 
@@ -230,14 +290,16 @@ def clean_request(body):
                 raise ValueError
         except (TypeError, ValueError):
             return None, "La graine doit être un nombre entre 0 et 2 000 000 000 (ou vide)."
+    artist = re.sub(r"\s+", " ", re.sub(r"[^\w\s&'.\-]", "", str(body.get("artist") or ""))).strip()[:MAX_ARTIST]
     return {"style": style, "lyrics": lyrics, "instrumental": bool(body.get("instrumental")) or not lyrics, "quality": quality,
-            "duration": duration, "language": lang, "seed": seed}, ""
+            "duration": duration, "language": lang, "seed": seed, "artist": artist, "rewrite": body.get("rewrite", True) not in (False, "false", "0", 0)}, ""
 
 
 def task_payload(req):
     """Ce qui est envoyé au serveur ACE-Step (POST /release_task)."""
     q = QUALITIES[req["quality"]]
-    payload = {"prompt": req["style"], "lyrics": "[Instrumental]" if req["instrumental"] else req["lyrics"], "thinking": True,
+    prompt = req["style"] + (", in the style of " + req["artist"] if req.get("artist") else "")
+    payload = {"prompt": prompt, "use_cot_caption": bool(req.get("rewrite", True)), "lyrics": "[Instrumental]" if req["instrumental"] else req["lyrics"], "thinking": True,
                "vocal_language": req["language"], "audio_format": "mp3", "audio_duration": req["duration"], "inference_steps": q["steps"],
                "batch_size": 1, "model": q["dit"]}
     if req["seed"] is None:
@@ -297,6 +359,7 @@ def _launch(quality):
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     process = subprocess.Popen([str(ACE_PY), "-c", "from acestep.api_server import main; main()", "--host", "127.0.0.1", "--port", str(SERVER_PORT), "--init-llm",
                                 "--lm-model-path", q["lm"]], cwd=str(ACE_DIR), env=env, stdout=logfile, stderr=subprocess.STDOUT, creationflags=flags)
+    logfile.close()                                    # le moteur garde sa propre copie du fichier
     return process, SERVER_PORT
 
 
@@ -534,16 +597,25 @@ def handle(method, sub, query, body, ctx):
         name = str((q.get("name") or [""])[0] if isinstance(q.get("name"), list) else q.get("name") or "")
         path = MUSIC_SAVED / name
         return (200, path.read_bytes(), "audio/mpeg") if re.fullmatch(SAVED_RE, name) and path.is_file() else (404, {"error": "Morceau introuvable."}, None)
+    if method == "GET" and sub == "/presets":
+        return 200, {"genres": GENRES, "max_artist": MAX_ARTIST}, None
     if method == "GET" and sub == "/aide":
         return 200, {"lines": _log_tail(30), "log": str(MUSIC_LOG)}, None
+    if method == "POST" and sub == "/help_style":
+        code, payload = help_style(ctx, (body or {}).get("text"))
+        return code, payload, None
+    if method == "POST" and sub == "/help_lyrics":
+        lyrics = str((body or {}).get("text") or "")
+        if len(lyrics) > MAX_LYRICS:
+            return 400, {"error": "Les paroles sont trop longues (" + str(MAX_LYRICS) + " caractères au plus)."}, None
+        return 200, restructure_lyrics(lyrics), None
     if method == "POST" and sub == "/generate":
         req, err = clean_request(body)
         if err:
             return 400, {"error": err}, None
         st = quality_state(req["quality"])
         if st != "ok":
-            return 409, {"error": "Ce mode n'est pas installé (" + ("lance Installer_Studio_musique.bat" if st == "moteur" else
-                                                                       ("lance Ajouter_mode_precis.bat" if req["quality"] == "precis" else "relance Installer_Studio_musique.bat")) + ")."}, None
+            return 409, {"error": "Ce mode n'est pas prêt (" + fix_hint(req["quality"], st) + ")."}, None
         job, err = start_job(ctx, req)
         return (202, {"id": job["id"]}, None) if job else (409, {"error": err}, None)
     if method == "POST" and sub == "/cancel":
@@ -568,6 +640,120 @@ def handle(method, sub, query, body, ctx):
                 o["saved"] = True
         return 200, {"ok": True, "folder": str(MUSIC_SAVED), "name": dest.name}, None
     return 404, {"error": "Route inconnue."}, None
+
+
+# ------------------------------------------------------------------------------------------------ aide à l'écriture
+def clean_style_reply(text):
+    """Nettoie la réponse de Qwen : une seule ligne de mots-clés anglais. Retourne (style, erreur)."""
+    text = re.sub(r"```\w*", "", str(text or "")).strip()
+    lines = [ln.strip(" \t\"'*-•") for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return "", "Qwen n'a rien répondu."
+    line = max(lines, key=lambda ln: ln.count(","))
+    line = re.sub(r"^(?:style|caption|mots[- ]cl[eé]s|keywords?)\s*[:：]\s*", "", line, flags=re.I).strip(" \"'")
+    if len(line) < 6 or line.count(",") < 2:
+        return "", "Qwen n'a pas répondu avec une liste de mots-clés."
+    if sum(1 for c in line if ord(c) > 127) > max(2, len(line) // 12) or re.search(r"\b(?:le|la|les|une|des|avec|pour|dans)\b", line, re.I):
+        return "", "Qwen a répondu en français : réessaie, ou écris les mots-clés toi-même (voir la fiche d'aide)."
+    if len(line) > MAX_STYLE:
+        line = line[:MAX_STYLE].rsplit(",", 1)[0]
+    return line.strip(" ,"), ""
+
+
+def help_style(ctx, text):
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not text:
+        return 400, {"error": "Écris d'abord ta description en français."}
+    if len(text) > 400:
+        return 400, {"error": "Description trop longue pour l'aide (400 caractères au plus)."}
+    if busy():
+        return 409, {"error": "Une composition est en cours : attends sa fin pour utiliser l'aide."}
+    if ctx is None or not callable(getattr(ctx, "ask_llm", None)):
+        return 503, {"error": "L'aide n'est pas disponible (Qwen injoignable)."}
+    try:
+        reply = ctx.ask_llm(STYLE_SYSTEM, text, 160, 60)
+    except Exception as exc:
+        _log("Aide au style : Qwen n'a pas répondu : " + type(exc).__name__)
+        return 503, {"error": "Qwen n'a pas répondu (Ollama est-il lancé ?). Tu peux écrire les mots-clés toi-même."}
+    style, err = clean_style_reply(reply)
+    if err:
+        _log("Aide au style : réponse inutilisable : " + str(reply)[:200].replace("\n", " "))
+        return 502, {"error": err}
+    return 200, {"style": style}
+
+
+_SECTION_RULES = [
+    (r"(?:dernier|derniere|ultime)\s+refrain|refrain\s+final|final\s+chorus|last\s+chorus", "Final Chorus", False),
+    (r"pre\s*-?\s*refrain|pre\s*-?\s*chorus", "Pre-Chorus", False),
+    (r"refrain|chorus|ref", "Chorus", False),
+    (r"couplet|strophe|verse|verset", "Verse", True),
+    (r"pont|bridge", "Bridge", False),
+    (r"introduction|intro", "Intro", False),
+    (r"outro|conclusion|fin", "Outro", False),
+    (r"interlude", "Interlude", False),
+    (r"instrumental|instrumentale|pause instrumentale", "Instrumental", False),
+    (r"solo\s+(?:de\s+)?guitare|guitar\s+solo", "Guitar Solo", False),
+    (r"montee|build", "Build", False),
+    (r"breakdown", "Breakdown", False),
+    (r"drop", "Drop", False),
+]
+_QUALIFIERS = {"puissant": "powerful", "puissante": "powerful", "chuchote": "whispered", "murmure": "whispered", "murmuree": "whispered", "rauque": "raspy vocal", "agressif": "aggressive",
+               "agressive": "aggressive", "doux": "soft", "douce": "soft", "hymne": "anthemic", "epique": "epic", "energique": "high energy", "mélancolique": "melancholic",
+               "melancolique": "melancholic", "rap": "spoken word", "parle": "spoken word", "falsetto": "falsetto", "harmonies": "harmonies", "choeurs": "harmonies"}
+
+
+def _fold(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(s).lower()) if unicodedata.category(c) != "Mn")
+
+
+def _section_tag(line):
+    """Si la ligne ne contient QUE le nom d'une section (Couplet 1, [Refrain], Pont :…), retourne (tag anglais, qualificatifs gardés tels quels)."""
+    raw = line.strip()
+    if not raw or len(raw) > 48:
+        return None
+    inner = re.sub(r"^[\[\(\*#\s]+|[\]\)\*:\s]+$", "", raw)
+    parts = re.split(r"\s+-\s+|\s*[–—]\s*", inner, maxsplit=1)
+    name, qual = parts[0], (parts[1] if len(parts) > 1 else "")
+    folded = _fold(name).strip()
+    for pattern, english, numbered in _SECTION_RULES:
+        m = re.fullmatch("(" + pattern + r")(?:\s*(\d+))?", folded)
+        if m:
+            number = (" " + m.group(2)) if (m.group(2) and numbered) else ""
+            kept, quals = [], []
+            for part in [x.strip() for x in re.split(r"\s*[-–—]\s*", qual) if x.strip()]:
+                translated = _QUALIFIERS.get(_fold(part))
+                quals.append(translated or part)
+                if not translated and re.search(r"[^\x00-\x7f]|\b(?:le|la|les|tres|très)\b", part, re.I):
+                    kept.append(part)
+            return english + number + ((" - " + quals[0]) if quals else ""), kept
+    return None
+
+
+def restructure_lyrics(text):
+    """Met les noms de sections en anglais comme ACE-Step les attend ([Verse 1], [Chorus]…), une ligne vide avant chaque section. Les paroles ne sont JAMAIS modifiées.
+    Retourne {"lyrics", "changes": [(avant, après)], "notes": [...]}."""
+    lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out, changes, notes, found = [], [], [], 0
+    for line in lines:
+        hit = _section_tag(line)
+        if hit:
+            tag, kept = hit
+            found += 1
+            new = "[" + tag + "]"
+            if line.strip() != new:
+                changes.append((line.strip(), new))
+            if out and out[-1].strip():
+                out.append("")
+            out.append(new)
+            for q in kept:
+                notes.append("Le qualificatif « " + q + " » est gardé tel quel : écris-le en anglais (par exemple powerful, whispered, raspy vocal).")
+        else:
+            out.append(line.rstrip())
+    result = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip("\n")
+    if not found and result.strip():
+        notes.append("Aucune section reconnue (Couplet, Refrain, Pont…) : tes paroles sont gardées telles quelles. Sans balise, le modèle ne sait pas où est le refrain.")
+    return {"lyrics": result, "changes": changes, "notes": list(dict.fromkeys(notes))}
 
 
 # ------------------------------------------------------------------------------------------------ commande par le chat
@@ -601,24 +787,44 @@ def body_html():
 <style>
 .mu-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:760px){.mu-grid{grid-template-columns:1fr}}
 .mu-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mu-box{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:#0b111b}
+.mu-box h4{margin:0 0 6px;font-size:13px}
 .mu-card{background:#0d1420;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}
 .mu-card audio{width:100%;margin-top:6px}.mu-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mu-act .iconbtn{font-size:11px;padding:5px 8px}
 .mu-hist{max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .mu-item{display:flex;justify-content:space-between;gap:10px;background:#0d1420;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12px}
+.mu-warn{color:#f2c46d}.mu-sheet p,.mu-sheet li{font-size:12px;line-height:1.5}.mu-sheet code{background:#0d1420;padding:1px 5px;border-radius:5px}
 </style>
 <div class="panel-status" id="muStatus">Vérification…</div>
 <div class="mu-grid">
  <section class="panel-card">
   <h3>🎵 Composer</h3>
-  <div class="field"><label for="muStyle">Style du morceau</label><textarea id="muStyle" rows="3" maxlength="600" placeholder="Ex. pop douce, piano et voix féminine, ambiance lumineuse"></textarea></div>
-  <div class="field"><label for="muLyrics">Paroles <span class="tiny-note">— facultatif ; vide = morceau instrumental</span></label><textarea id="muLyrics" rows="5" maxlength="4000" placeholder="[Couplet 1]&#10;…"></textarea></div>
-  <div class="mu-row">
-   <div class="field"><label for="muQuality">Qualité</label><select id="muQuality"></select></div>
-   <div class="field"><label for="muDuration">Durée (secondes)</label><input id="muDuration" type="number" min="10" max="240" value="60"></div>
-   <div class="field"><label for="muLang">Langue des paroles</label><select id="muLang"></select></div>
-   <div class="field"><label for="muSeed">Graine <span class="tiny-note">— vide = au hasard</span></label><input id="muSeed" type="text" inputmode="numeric" placeholder="Ex. 1234"></div>
+  <div class="mu-box">
+   <h4>1. Le style</h4>
+   <div class="field"><label for="muPreset">Point de départ (préréglage de genre)</label><select id="muPreset"></select><div class="tiny-note" id="muPresetNote"></div></div>
+   <div class="field"><label for="muStyleFr">Ta description, en français <span class="tiny-note">— facultatif</span></label><textarea id="muStyleFr" rows="2" maxlength="400" placeholder="Ex. un rap agressif avec une voix d'homme et une grosse basse"></textarea></div>
+   <button class="iconbtn" id="muHelpStyle" type="button">✨ Aider à écrire le style</button> <span class="tiny-note" id="muHelpStyleMsg"></span>
+   <div class="field" style="margin-top:8px"><label for="muStyle">Style envoyé au moteur <span class="tiny-note">— mots-clés anglais, modifiables</span></label><textarea id="muStyle" rows="3" maxlength="600" placeholder="Ex. soft pop, piano, female vocal, warm, uplifting"></textarea></div>
+   <div class="field"><label for="muArtist">Artiste ou groupe <span class="tiny-note">— facultatif : une influence, pas une imitation</span></label><input id="muArtist" type="text" maxlength="60" placeholder="Ex. Queen"></div>
   </div>
-  <div class="tiny-note" id="muQualityNote" style="margin-top:4px"></div>
+  <div class="mu-box">
+   <h4>2. Les paroles <span class="tiny-note">— vide = morceau instrumental</span></h4>
+   <div class="field"><label for="muLyricsFr">Tes paroles, comme tu les écris <span class="tiny-note">— avec Couplet 1, Refrain, Pont…</span></label><textarea id="muLyricsFr" rows="5" maxlength="4000" placeholder="Couplet 1&#10;…&#10;&#10;Refrain&#10;…"></textarea></div>
+   <button class="iconbtn" id="muHelpLyrics" type="button">✨ Aider à écrire les paroles</button> <span class="tiny-note" id="muHelpLyricsMsg"></span>
+   <div class="field" style="margin-top:8px"><label for="muLyrics">Paroles envoyées au moteur <span class="tiny-note">— balises anglaises [Verse 1] [Chorus]…, modifiables</span></label><textarea id="muLyrics" rows="6" maxlength="4000" placeholder="[Verse 1]&#10;…&#10;&#10;[Chorus]&#10;…"></textarea></div>
+  </div>
+  <div class="mu-box">
+   <h4>3. Les réglages</h4>
+   <div class="mu-row">
+    <div class="field"><label for="muQuality">Qualité</label><select id="muQuality"></select></div>
+    <div class="field"><label for="muDuration">Durée (secondes)</label><input id="muDuration" type="number" min="10" max="240" value="90"></div>
+    <div class="field"><label for="muLang">Langue des paroles</label><select id="muLang"></select></div>
+    <div class="field"><label for="muSeed">Graine <span class="tiny-note">— vide = au hasard</span></label><input id="muSeed" type="text" inputmode="numeric" placeholder="Ex. 1234"></div>
+   </div>
+   <div class="tiny-note" id="muDurationNote" style="margin-top:4px"></div>
+   <div class="tiny-note" id="muQualityNote" style="margin-top:4px"></div>
+   <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12px"><input id="muRewrite" type="checkbox" checked style="margin-top:2px"><span>Laisser l'IA du moteur réécrire mon style <span class="tiny-note">(coché = comme avant, plus riche ; décoché = ton style est suivi tel quel, plus fidèle)</span></span></label>
+  </div>
   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary-small" id="muGenerate" type="button">🎵 Composer</button><button class="iconbtn hidden" id="muCancel" type="button">✕ Annuler</button></div>
   <div class="panel-status" id="muProgress"></div>
  </section>
@@ -629,13 +835,30 @@ def body_html():
   <h3 style="margin-top:14px">Sauvegardés <span class="tiny-note" id="muSavedDir"></span></h3><div id="muSaved"></div>
  </section>
 </div>
+<details class="panel-card mu-sheet" style="margin-top:12px"><summary><strong>Fiche : comment décrire sa musique</strong></summary>
+ <p>Le moteur comprend mieux de <b>courts mots-clés en anglais</b>, séparés par des virgules, que des phrases. Le bouton « Aider à écrire le style » fait cette traduction pour toi.</p>
+ <ul>
+  <li><b>Combine plusieurs idées</b> : genre + ambiance + instruments + voix + rythme. Exemple : <code>heavy metal, distorted guitars, double bass drums, aggressive male vocal</code>.</li>
+  <li><b>La voix</b> : écris <code>male vocal</code>, <code>female vocal</code>, <code>choir</code>, ou <code>instrumental</code>. En français (« voix masculine »), c'est mal compris.</li>
+  <li><b>Évite les contradictions</b> (« violons classiques » et « metal hardcore » ensemble) : le résultat se dégrade.</li>
+  <li><b>Un artiste ou un groupe</b> donne une influence, pas une imitation : la voix et le rythme du groupe ne sont pas reproduits.</li>
+  <li><b>Plus tu décris, moins le hasard joue.</b> Peu de mots = surprises. Beaucoup de détails = plus de contrôle.</li>
+ </ul>
+ <p><b>Les paroles</b> : les sections se notent en anglais entre crochets : <code>[Verse 1]</code> (couplet), <code>[Chorus]</code> (refrain), <code>[Bridge]</code> (pont), <code>[Intro]</code>, <code>[Outro]</code>. Mets une ligne vide entre deux sections. Le bouton « Aider à écrire les paroles » convertit Couplet / Refrain / Pont sans toucher à tes mots.</p>
+ <ul>
+  <li><b>Manière de chanter</b> : un seul mot dans la balise, par exemple <code>[Chorus - anthemic]</code>, <code>[Verse 1 - raspy vocal]</code>, <code>[Verse - spoken word]</code> (rap). N'empile pas plusieurs mots.</li>
+  <li><b>6 à 10 syllabes par ligne</b> donnent un rythme plus naturel. Les MAJUSCULES poussent la voix ; les (parenthèses) font les chœurs.</li>
+  <li>La description et les paroles doivent aller dans le même sens (voix, ambiance).</li>
+  <li><b>Durée</b> : pour atteindre le refrain, prévois 90 secondes ou plus.</li>
+ </ul>
+</details>
 <details class="panel-card" style="margin-top:12px"><summary><strong>Si ça casse</strong></summary>
  <div class="tiny-note" style="margin-top:8px">
   1. « La carte n'a plus assez de mémoire » : choisis « Rapide et fiable », raccourcis la durée, ferme ce qui occupe la carte.<br>
-  2. « Le moteur est incomplet » ou absent : relance <b>Installer_Studio_musique.bat</b> (il vérifie et répare, il annonce le poids avant de télécharger).<br>
-  3. « Mode précis non installé » : double-clique <b>Ajouter_mode_precis.bat</b> (téléchargement à part).<br>
+  2. « Le moteur est incomplet » ou absent : relance <b>Installer_Studio_musique.bat</b> (il vérifie, répare et reprend un téléchargement interrompu).<br>
+  3. Mode « Précis » absent ou « téléchargement incomplet » : double-clique <b>Ajouter_mode_precis.bat</b> et laisse la fenêtre ouverte jusqu'à « Termine ».<br>
   4. Le premier lancement est long (chargement des modèles) : c'est normal.<br>
-  5. Sinon, dis « rapport de diagnostic » à Jarvis et envoie-moi <b>jarvis_rapport_diagnostic.txt</b>.<br>
+  5. Sinon, dis « rapport de diagnostic » à Jarvis et envoie-moi <b>jarvis_rapport_diagnostic.txt</b> et <b>journal_musique.log</b>.<br>
   6. Licence : ACE-Step est sous licence MIT (usage commercial permis) ; vérifie l'originalité de ce que tu publies et signale l'usage de l'IA.
  </div>
  <div class="mini-actions" style="margin-top:8px"><button class="iconbtn" id="muLogBtn" type="button">Voir la fin du journal</button></div><pre class="tiny-note" id="muLog" style="white-space:pre-wrap;max-height:200px;overflow:auto"></pre>
@@ -648,19 +871,23 @@ def script_js():
 (function(){
 const B='/api/mod/studio_musique';
 const $=id=>document.getElementById(id);
-let timer=null,currentJob=null,blobUrls=[],savedUrls=[],qualities=[];
+let timer=null,currentJob=null,blobUrls=[],savedUrls=[],qualities=[],genres=[];
 async function api(path,opts){const r=await fetch(B+path,opts);let d=null;const ct=r.headers.get('Content-Type')||'';if(ct.indexOf('json')>=0){try{d=await r.json()}catch(e){}}return {r,d}}
 function postJson(path,obj){return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)})}
 function fmtTime(s){s=Math.round(s||0);return s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s'}
 function setProgress(msg,err){const p=$('muProgress');p.textContent=msg||'';p.classList.toggle('error',!!err)}
 function qNote(){const q=qualities.find(x=>x.id===$('muQuality').value);$('muQualityNote').textContent=q?(q.ok?q.note:q.note+' — '+q.why):''}
+function durNote(){const n=$('muDurationNote');const d=parseInt($('muDuration').value,10)||0;const hasChorus=/\[\s*(?:final\s+)?chorus/i.test($('muLyrics').value);
+ n.className='tiny-note'+((hasChorus&&d<75)?' mu-warn':'');n.textContent=(hasChorus&&d<75)?'Attention : avec moins de 75 s, le morceau risque de ne pas arriver au refrain. Prévois 90 s ou plus.':'Pour atteindre le refrain, prévois 90 s ou plus.'}
 async function status(){const {d}=await api('/status');if(!d)return;
- const ql=$('muQuality'),keep=ql.value;qualities=d.qualities;ql.replaceChildren();d.qualities.forEach(q=>{const o=new Option(q.label+(q.ok?'':' (non installé)'),q.id);o.disabled=!q.ok;ql.add(o)});
+ const ql=$('muQuality'),keep=ql.value;qualities=d.qualities;ql.replaceChildren();d.qualities.forEach(q=>{const o=new Option(q.label+(q.ok?'':' (non prêt)'),q.id);o.disabled=!q.ok;ql.add(o)});
  const firstOk=d.qualities.find(q=>q.ok);ql.value=(keep&&d.qualities.some(q=>q.id===keep&&q.ok))?keep:(firstOk?firstOk.id:d.default_quality);
  const lg=$('muLang');if(!lg.options.length)Object.entries(d.languages).forEach(([k,v])=>lg.add(new Option(v,k)));
- $('muDuration').min=d.limits.min;$('muDuration').max=d.limits.max;$('muSavedDir').textContent='· 📂 '+d.saved_dir;qNote();
+ $('muDuration').min=d.limits.min;$('muDuration').max=d.limits.max;$('muSavedDir').textContent='· 📂 '+d.saved_dir;qNote();durNote();
  const s=$('muStatus');if(d.installed){s.textContent='Moteur ACE-Step prêt. Chaque composition libère d’abord la carte graphique (Jarvis décharge Qwen), puis la recharge ensuite.'}else{s.textContent='Moteur de musique non installé : double-clique sur Installer_Studio_musique.bat (il annonce le poids avant de télécharger).'}
  $('muGenerate').disabled=!d.installed||d.busy}
+async function loadPresets(){if(genres.length)return;const {d}=await api('/presets');if(!d)return;genres=d.genres;const sel=$('muPreset');sel.replaceChildren();sel.add(new Option('— choisir un genre —',''));
+ genres.forEach(g=>sel.add(new Option(g.label+(g.confirme?'':' (à confirmer)'),g.id)))}
 function lock(on){$('muGenerate').disabled=on;$('muCancel').classList.toggle('hidden',!on)}
 async function showResult(job){blobUrls.forEach(u=>URL.revokeObjectURL(u));blobUrls=[];const box=$('muResult');box.replaceChildren();
  for(const o of (job.outputs||[])){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent='Terminé en '+fmtTime(job.elapsed_s)+' · graine '+(o.seed||'—');card.append(t);
@@ -683,11 +910,19 @@ async function poll(){if(!currentJob)return;const {d}=await api('/job?id='+encod
  if(d.state==='done'){setProgress('');await showResult(d)}else if(d.state==='cancelled'){setProgress('Composition annulée.')}else{setProgress(d.error||'Échec de la composition.',true)}
  loadHistory()}
 $('muQuality').addEventListener('change',qNote);
-$('muGenerate').addEventListener('click',async()=>{setProgress('');const {r,d}=await postJson('/generate',{style:$('muStyle').value,lyrics:$('muLyrics').value,quality:$('muQuality').value,duration:$('muDuration').value,language:$('muLang').value,seed:$('muSeed').value});
+$('muDuration').addEventListener('input',durNote);$('muLyrics').addEventListener('input',durNote);
+$('muPreset').addEventListener('change',()=>{const g=genres.find(x=>x.id===$('muPreset').value);$('muPresetNote').textContent='';if(!g)return;$('muStyle').value=g.style;
+ $('muPresetNote').textContent=(g.confirme?'Réglage testé et validé.':'Réglage à confirmer : dis-moi s\'il te convient.')+(g.conseil?' '+g.conseil:'')});
+$('muHelpStyle').addEventListener('click',async()=>{const msg=$('muHelpStyleMsg');msg.textContent='Qwen traduit…';const b=$('muHelpStyle');b.disabled=true;
+ const {r,d}=await postJson('/help_style',{text:$('muStyleFr').value});b.disabled=false;
+ if(r.ok&&d&&d.style){$('muStyle').value=d.style;msg.textContent='✓ Mots-clés ajoutés dans « Style envoyé au moteur » : relis-les et corrige si besoin.'}else{msg.textContent=(d&&d.error)||'Aide indisponible.'}});
+$('muHelpLyrics').addEventListener('click',async()=>{const msg=$('muHelpLyricsMsg');const {r,d}=await postJson('/help_lyrics',{text:$('muLyricsFr').value});
+ if(r.ok&&d){$('muLyrics').value=d.lyrics;durNote();msg.textContent=d.changes.length?('✓ '+d.changes.length+' balise(s) mises en anglais. '+(d.notes||[]).join(' ')):((d.notes||[]).join(' ')||'Rien à changer.')}else{msg.textContent=(d&&d.error)||'Aide indisponible.'}});
+$('muGenerate').addEventListener('click',async()=>{setProgress('');const {r,d}=await postJson('/generate',{style:$('muStyle').value,artist:$('muArtist').value,lyrics:$('muLyrics').value,quality:$('muQuality').value,duration:$('muDuration').value,language:$('muLang').value,seed:$('muSeed').value,rewrite:$('muRewrite').checked});
  if(!r.ok){setProgress((d&&d.error)||'Demande refusée.',true);return}currentJob=d.id;lock(true);setProgress('En attente…');clearTimeout(timer);poll()});
 $('muCancel').addEventListener('click',async()=>{if(currentJob)await postJson('/cancel',{id:currentJob})});
 $('muLogBtn').addEventListener('click',async()=>{const {d}=await api('/aide');$('muLog').textContent=d&&d.lines&&d.lines.length?d.lines.join('\n'):'Journal vide pour le moment.'});
-async function onOpen(){await status();await loadHistory();await loadSaved()}
+async function onOpen(){await loadPresets();await status();await loadHistory();await loadSaved()}
 function onAction(a){onOpen();const f=(a&&a.champs)||{};if(f.muStyle)$('muStyle').value=f.muStyle}
 window.JarvisModules=window.JarvisModules||{};window.JarvisModules.studio_musique={onOpen:onOpen,onAction:onAction};
 })();
@@ -712,4 +947,6 @@ def self_test():
     assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "mer" in r["action"]["champs"]["muStyle"] and "je ne lance rien" in r["reply"], r
     assert chat(None, "t", "sépare la voix de cette chanson") is None and chat(None, "t", "bonjour") is None
     assert "introuvable" in explain_error("Error no file named model.safetensors found in directory x") and callable(jobs) and jobs() == []
+    assert restructure_lyrics("Couplet 1\nla la\nRefrain\nho ho")["lyrics"] == "[Verse 1]\nla la\n\n[Chorus]\nho ho"
+    assert clean_style_reply("techno, dark synth, male vocal")[0] == "techno, dark synth, male vocal" and all(g["style"].count(",") >= 3 for g in GENRES)
     assert "licence" in MODULE and MODULE["licence"]["composants"][0]["commercial"] == "oui"

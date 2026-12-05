@@ -18,6 +18,8 @@ set "HF_HOME=%RACINE%\hf_cache"
 set "TEMP=%RACINE%\tmp"
 set "TMP=%RACINE%\tmp"
 set "ETAPE=avant la premiere etape"
+set "LISTE_PRINCIPALE=acestep-v15-turbo:model.safetensors:3000000000;vae:diffusion_pytorch_model.safetensors:300000000;Qwen3-Embedding-0.6B:model.safetensors:1000000000;acestep-5Hz-lm-1.7B:model.safetensors:3000000000"
+set "LISTE_06=acestep-5Hz-lm-0.6B:model.safetensors:1000000000"
 
 echo.
 echo ==================================================
@@ -81,21 +83,39 @@ set "ETAPE=telechargement des modeles"
 echo [4/4] Telechargement des modeles (turbo, vae, texte, plan 1.7B puis plan 0.6B)...
 >> "%LOG%" echo [%date% %time%] etape 4 : modeles
 set "ACESTEP_CHECKPOINTS_DIR=%CKPT%"
+set "CHKFIX=1"
+set "CHKLIST=%LISTE_PRINCIPALE%"
+call :chk
+if errorlevel 1 goto dlprincipal
+echo   Modeles principaux deja complets : telechargement saute.
+goto dl06
+:dlprincipal
 pushd "%ACE%"
 "%PY%" -m acestep.model_downloader --dir "%CKPT%" >> "%LOG%" 2>&1
 if errorlevel 1 ( popd & goto echec )
+popd
+:dl06
+set "CHKLIST=%LISTE_06%"
+call :chk
+if errorlevel 1 goto dl06b
+echo   Plan 0.6B deja complet : telechargement saute.
+goto dlfin
+:dl06b
+pushd "%ACE%"
 "%PY%" -m acestep.model_downloader --dir "%CKPT%" --model acestep-5Hz-lm-0.6B >> "%LOG%" 2>&1
 if errorlevel 1 ( popd & goto echec )
 popd
+:dlfin
 
 rem ---- verification : on regarde ce qui est vraiment la
 set "ETAPE=verification"
 echo.
 echo Verification...
 set "OK=1"
-for %%m in (acestep-v15-turbo vae Qwen3-Embedding-0.6B acestep-5Hz-lm-1.7B acestep-5Hz-lm-0.6B) do (
-  if exist "%CKPT%\%%m\" ( echo   OK      %%m ) else ( echo   MANQUE  %%m & set "OK=0" )
-)
+set "CHKFIX=0"
+set "CHKLIST=%LISTE_PRINCIPALE%;%LISTE_06%"
+call :chk
+if errorlevel 1 set "OK=0"
 "%PY%" -c "import torch; print('  PyTorch', torch.__version__, '- carte NVIDIA utilisable :', torch.cuda.is_available())" 2>> "%LOG%"
 "%PY%" -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>> "%LOG%"
 if errorlevel 1 ( echo   ATTENTION : PyTorch ne voit pas la carte NVIDIA. La musique serait tres lente ou impossible. & set "OK=0" )
@@ -124,3 +144,10 @@ echo  Le detail est dans : %LOG%
 :fin
 echo.
 pause
+
+goto :eof
+
+:chk
+rem verifie chaque modele : fichier de poids present, assez gros, sans reste de telechargement (.incomplete). CHKFIX=1 : supprime le dossier incomplet (pour le retelecharger).
+powershell -NoProfile -Command "$bad=0; foreach($e in ($env:CHKLIST -split ';')){$p=$e -split ':'; $d=Join-Path $env:CKPT $p[0]; $f=Join-Path $d $p[1]; if((Test-Path $f) -and ((Get-Item $f).Length -ge [int64]$p[2]) -and -not (Get-ChildItem $d -Recurse -Filter *.incomplete -ErrorAction SilentlyContinue)){Write-Host ('  OK      '+$p[0])}else{Write-Host ('  INCOMPLET ou absent : '+$p[0]);$bad=1; if(($env:CHKFIX -eq '1') -and (Test-Path $d)){Remove-Item -Recurse -Force $d; Write-Host '    (dossier incomplet supprime, il sera retelecharge)'}}}; exit $bad"
+exit /b %errorlevel%

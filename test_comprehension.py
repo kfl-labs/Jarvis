@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -9002,12 +9002,13 @@ class V0884StudioMusique(unittest.TestCase):
         copy_isolated(os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules", "studio_musique.py"), self.mods / "studio_musique.py")
         self.saved_mod = J.MODULES_DIR; J.MODULES_DIR = self.mods; J._MODULES.clear(); J.modules_load_all()
         M = self.M = J._MODULES["studio_musique"]["mod"]
-        self.old = {n: getattr(M, n) for n in ("MUSIC_ROOT", "ACE_DIR", "ACE_PY", "CHECKPOINTS", "MUSIC_TEMP", "MUSIC_SAVED", "MUSIC_LOG", "_launch", "START_TIMEOUT")}
+        self.old = {n: getattr(M, n) for n in ("MUSIC_ROOT", "ACE_DIR", "ACE_PY", "CHECKPOINTS", "MUSIC_TEMP", "MUSIC_SAVED", "MUSIC_LOG", "_launch", "START_TIMEOUT", "WEIGHT_FILES")}
+        M.WEIGHT_FILES = {k: (v[0], 1) for k, v in M.WEIGHT_FILES.items()}   # tailles réelles testées à part (test_14)
         M.MUSIC_ROOT = self.tmp; M.ACE_DIR = self.tmp / "ace"; M.ACE_PY = self.tmp / "python.exe"; M.CHECKPOINTS = self.tmp / "ckpt"
         M.MUSIC_TEMP = self.tmp / "temp"; M.MUSIC_SAVED = self.tmp / "sauv"; M.MUSIC_LOG = self.tmp / "journal.log"
         M.ACE_PY.write_bytes(b"x")
         for n in ("acestep-v15-turbo", "acestep-5Hz-lm-0.6B", "vae", "Qwen3-Embedding-0.6B"):
-            (M.CHECKPOINTS / n).mkdir(parents=True); (M.CHECKPOINTS / n / "model.safetensors").write_bytes(b"w")
+            (M.CHECKPOINTS / n).mkdir(parents=True); (M.CHECKPOINTS / n / M.WEIGHT_FILES[n][0]).write_bytes(b"w")
         test = self; self.mode = "ok"; self.posted = []
         class Fake(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
@@ -9111,7 +9112,7 @@ class V0884StudioMusique(unittest.TestCase):
 
     def test_06_paroles_graine_et_qualite_equilibre(self):
         for n in ("acestep-5Hz-lm-1.7B",):
-            (self.M.CHECKPOINTS / n).mkdir(); (self.M.CHECKPOINTS / n / "m.safetensors").write_bytes(b"w")
+            (self.M.CHECKPOINTS / n).mkdir(); (self.M.CHECKPOINTS / n / "model.safetensors").write_bytes(b"w")
         st, job = self.run_job(quality="equilibre", lyrics="[Couplet]\nla la", seed="42")
         self.assertEqual(job["state"], "done", job); p = self.posted[-1]
         self.assertEqual((p["lyrics"], p["seed"], p["use_random_seed"]), ("[Couplet]\nla la", 42, False))
@@ -9197,6 +9198,97 @@ class V0884StudioMusique(unittest.TestCase):
         self.M._http = lambda m, u, p=None, timeout=30, raw=False: ({"data": [{"task_id": "t1", "status": 2, "result": "{\"stage\": \"failed\"}"}], "code": 200} if u.endswith("/query_result") else orig_http(m, u, p, timeout, raw))
         st, job = self.run_job()
         self.assertEqual(job["state"], "failed"); self.assertIn("introuvable", job["error"]); self.assertNotIn("stage", job["error"])
+
+    def test_14_telechargement_incomplet_detecte(self):
+        import json as _j
+        M = self.M; M.WEIGHT_FILES = dict(self.old["WEIGHT_FILES"])           # vraies tailles minimales
+        def big(name, fname, size):
+            d = M.CHECKPOINTS / name; d.mkdir(parents=True, exist_ok=True)
+            with open(d / fname, "wb") as fh: fh.truncate(size)
+        for n, (f, minimum) in self.old["WEIGHT_FILES"].items(): big(n, f, minimum)
+        self.assertEqual(M.quality_state("rapide"), "ok")
+        # sft : seulement un petit fichier .pt et un reste de téléchargement (le cas réel de Kevin)
+        sft = M.CHECKPOINTS / "acestep-v15-sft"; (sft / ".cache").mkdir(parents=True)
+        (sft / "silence_latent.pt").write_bytes(b"x" * 3000); (sft / ".cache" / "x.incomplete").write_bytes(b"y" * 100)
+        self.assertEqual(M.model_state("acestep-v15-sft"), "incomplet"); self.assertTrue(M.quality_state("precis").startswith("incomplet:"))
+        q = {x["id"]: x for x in _j.loads(self.req("GET", "/api/mod/studio_musique/status")[1])["qualities"]}
+        self.assertFalse(q["precis"]["ok"]); self.assertIn("Ajouter_mode_precis", q["precis"]["why"]); self.assertIn("incomplet", q["precis"]["why"])
+        self.assertTrue(q["rapide"]["ok"])
+        st, d = self.req("POST", "/api/mod/studio_musique/generate", {"style": "x", "duration": 30, "quality": "precis"})
+        self.assertEqual(st, 409); self.assertIn("Ajouter_mode_precis", _j.loads(d)["error"])
+        # fichier trop petit sans .incomplete : toujours incomplet ; complet : ok
+        (sft / ".cache" / "x.incomplete").unlink(); big("acestep-v15-sft", "model.safetensors", 400_000_000)
+        self.assertEqual(M.model_state("acestep-v15-sft"), "incomplet")
+        big("acestep-v15-sft", "model.safetensors", 1_600_000_000)
+        self.assertEqual(M.model_state("acestep-v15-sft"), "ok"); self.assertEqual(M.quality_state("precis"), "ok")
+        # un modèle du mode rapide incomplet : message vers l'installateur principal
+        big("acestep-5Hz-lm-0.6B", "model.safetensors", 1000)
+        self.assertIn("Installer_Studio_musique", M.fix_hint("rapide", M.quality_state("rapide")))
+
+    def test_15_prereglages_de_genre(self):
+        import json as _j
+        genres = _j.loads(self.req("GET", "/api/mod/studio_musique/presets")[1])["genres"]
+        ids = [g["id"] for g in genres]; self.assertEqual(len(ids), len(set(ids))); self.assertGreaterEqual(len(ids), 12)
+        confirmed = {g["id"] for g in genres if g["confirme"]}
+        self.assertEqual(confirmed, {"techno", "rap", "metal"}, "seuls les trois genres essayés par l'utilisateur sont donnés pour validés")
+        for g in genres:
+            self.assertLessEqual(len(g["style"]), self.M.MAX_STYLE); self.assertGreaterEqual(g["style"].count(","), 3, g["id"])
+            self.assertFalse(re.search(r"[À-ÿ]", g["style"]), "mots-clés en anglais : " + g["id"])
+        self.assertIn("male vocal", next(g for g in genres if g["id"] == "metal")["style"])
+
+    def test_16_aide_aux_paroles_ne_touche_pas_aux_mots(self):
+        import json as _j
+        src = "Couplet 1\nJe pars à l'aube avec ma pioche\nRefrain :\nConstruire, capturer\n\n\n(Pont)\nla nuit tombe\nDernier refrain - puissant\nConstruire, capturer"
+        st, d = self.req("POST", "/api/mod/studio_musique/help_lyrics", {"text": src}); out = _j.loads(d)
+        self.assertEqual(st, 200)
+        self.assertEqual(out["lyrics"], "[Verse 1]\nJe pars à l'aube avec ma pioche\n\n[Chorus]\nConstruire, capturer\n\n[Bridge]\nla nuit tombe\n\n[Final Chorus - powerful]\nConstruire, capturer")
+        words = lambda txt: [l for l in txt.splitlines() if l.strip() and not l.strip().startswith("[")]
+        self.assertEqual(words(out["lyrics"]), [l for l in src.splitlines() if l.strip() and l.strip() not in ("Couplet 1", "Refrain :", "(Pont)", "Dernier refrain - puissant")])
+        self.assertEqual(len(out["changes"]), 4)
+        # déjà en anglais : rien ne change ; sans section : texte gardé + note
+        again = _j.loads(self.req("POST", "/api/mod/studio_musique/help_lyrics", {"text": out["lyrics"]})[1]); self.assertEqual(again["lyrics"], out["lyrics"]); self.assertEqual(again["changes"], [])
+        none = _j.loads(self.req("POST", "/api/mod/studio_musique/help_lyrics", {"text": "juste deux lignes\nsans section"})[1])
+        self.assertEqual(none["lyrics"], "juste deux lignes\nsans section"); self.assertTrue(none["notes"])
+        self.assertEqual(self.req("POST", "/api/mod/studio_musique/help_lyrics", {"text": "x" * 5000})[0], 400)
+        self.assertEqual(self.M.restructure_lyrics("Le refrain est beau\n[raspy vocal]\nPont")["lyrics"], "Le refrain est beau\n[raspy vocal]\n\n[Bridge]")
+
+    def test_17_aide_au_style_par_qwen(self):
+        import json as _j
+        M = self.M
+        def call(reply=None, exc=None, text="un rap agressif voix d'homme"):
+            ctx = types.SimpleNamespace(ask_llm=lambda system, user, *a: (_ for _ in ()).throw(exc) if exc else (self.asked.append((system, user)), reply)[1])
+            return M.handle("POST", "/help_style", {}, _j.dumps({"text": text}).encode(), ctx)
+        self.asked = []
+        code, payload, _ = call("hip-hop, trap beat, 808 bass, male rapper, aggressive")
+        self.assertEqual((code, payload["style"]), (200, "hip-hop, trap beat, 808 bass, male rapper, aggressive"))
+        self.assertIn("male vocal", self.asked[0][0]); self.assertIn("voix d'homme", self.asked[0][1])
+        self.assertEqual(call("Style : \"techno, dark synth, male vocal\"")[1]["style"], "techno, dark synth, male vocal")
+        self.assertEqual(call("Voici une musique agressive avec une voix d'homme et une grosse basse")[0], 502)
+        self.assertEqual(call("une musique douce avec le piano, la voix, des cordes")[0], 502, "réponse en français refusée")
+        self.assertEqual(call(exc=OSError("pas d'Ollama"))[0], 503)
+        self.assertEqual(call("x", text="")[0], 400)
+        self.assertEqual(call("x", text="a" * 500)[0], 400)
+        M._JOBS["occupé"] = {"id": "occupé", "state": "running", "req": {"style": "x", "duration": 30}, "outputs": [], "started": 0}
+        self.assertEqual(call("a, b, c, d")[0], 409, "pas de Qwen pendant une composition (il prendrait la carte)")
+
+    def test_18_artiste_et_reecriture_vers_le_moteur(self):
+        st, job = self.run_job(style="soft pop, piano", artist="Queen !!", rewrite=False)
+        self.assertEqual(job["state"], "done", job); p = self.posted[-1]
+        self.assertEqual(p["prompt"], "soft pop, piano, in the style of Queen"); self.assertFalse(p["use_cot_caption"]); self.assertTrue(p["thinking"])
+        st, job = self.run_job(style="soft pop")
+        p = self.posted[-1]; self.assertEqual(p["prompt"], "soft pop"); self.assertTrue(p["use_cot_caption"], "réglage d'avant conservé par défaut")
+
+    def test_19_deux_zones_independantes_dans_la_page(self):
+        html, js = self.M.body_html(), self.M.script_js()
+        for ident in ("muHelpStyle", "muHelpLyrics", "muStyleFr", "muStyle", "muLyricsFr", "muLyrics", "muArtist", "muRewrite", "muPreset"):
+            self.assertIn('id="%s"' % ident, html)
+        self.assertIn("{style:$('muStyle').value,artist:$('muArtist').value,lyrics:$('muLyrics').value", js, "seuls les champs envoyés au moteur partent")
+        self.assertNotIn("muStyleFr').value,artist", js); self.assertNotIn("muLyricsFr').value,quality", js)
+        self.assertIn("postJson('/help_style',{text:$('muStyleFr').value})", js); self.assertIn("postJson('/help_lyrics',{text:$('muLyricsFr').value})", js)
+        self.assertEqual(js.count("muLyrics').value="), 1, "le bouton des paroles est le seul à écrire dans les paroles")
+        self.assertEqual(js.count("muStyle').value=g.style")+js.count("muStyle').value=d.style"), 2)
+        self.assertIn("Aider à écrire le style", html); self.assertIn("Aider à écrire les paroles", html); self.assertIn("Fiche : comment décrire sa musique", html)
+        self.assertIn("90 s ou plus", js)
 
     def test_09_auto_test_et_installs(self):
         self.M.self_test()
@@ -13839,7 +13931,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16553,7 +16645,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16688,7 +16780,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.84.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.85.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23459,7 +23551,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -25127,7 +25219,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
 
 
 # =====================================================================================================================================
@@ -25592,7 +25684,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.84.0")
+        self.assertEqual(J.VERSION, "8.85.0")
 
 
 class V08800PageLicence(unittest.TestCase):

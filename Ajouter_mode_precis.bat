@@ -27,13 +27,25 @@ echo Appuie sur une touche pour LANCER, ou ferme cette fenetre pour annuler.
 pause
 set "ETAPE=telechargement du modele precis"
 set "ACESTEP_CHECKPOINTS_DIR=%CKPT%"
+set "CHKLIST=acestep-v15-sft:model.safetensors:1500000000"
+set "CHKFIX=0"
+call :chk
+if errorlevel 1 goto telecharger
+echo  Le mode Precis est deja complet : rien a telecharger.
+goto fin
+:telecharger
+set "CHKFIX=1"
+call :chk
 pushd "%ACE%"
 "%PY%" -m acestep.model_downloader --dir "%CKPT%" --model acestep-v15-sft --skip-main >> "%LOG%" 2>&1
 set "RC=!errorlevel!"
 popd
 if not "!RC!"=="0" goto echec
-if not exist "%CKPT%\acestep-v15-sft\" goto echec
->> "%LOG%" echo [%date% %time%] Ajouter_mode_precis : SUCCES
+set "ETAPE=verification"
+set "CHKFIX=0"
+call :chk
+if errorlevel 1 goto echec
+>> "%LOG%" echo [%date% %time%] Ajouter_mode_precis : SUCCES (fichier de poids complet verifie)
 echo.
 echo  Termine. Ferme puis relance Jarvis : le mode Precis est disponible dans le menu Qualite.
 goto fin
@@ -47,3 +59,10 @@ echo  Echec pendant : %ETAPE%. Le detail est dans : %LOG%
 :fin
 echo.
 pause
+
+goto :eof
+
+:chk
+rem verifie chaque modele : fichier de poids present, assez gros, sans reste de telechargement (.incomplete). CHKFIX=1 : supprime le dossier incomplet (pour le retelecharger).
+powershell -NoProfile -Command "$bad=0; foreach($e in ($env:CHKLIST -split ';')){$p=$e -split ':'; $d=Join-Path $env:CKPT $p[0]; $f=Join-Path $d $p[1]; if((Test-Path $f) -and ((Get-Item $f).Length -ge [int64]$p[2]) -and -not (Get-ChildItem $d -Recurse -Filter *.incomplete -ErrorAction SilentlyContinue)){Write-Host ('  OK      '+$p[0])}else{Write-Host ('  INCOMPLET ou absent : '+$p[0]);$bad=1; if(($env:CHKFIX -eq '1') -and (Test-Path $d)){Remove-Item -Recurse -Force $d; Write-Host '    (dossier incomplet supprime, il sera retelecharge)'}}}; exit $bad"
+exit /b %errorlevel%
