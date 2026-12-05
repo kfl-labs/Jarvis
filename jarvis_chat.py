@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.84.0"
+VERSION = "8.85.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -16353,6 +16353,8 @@ _PHRASES_BASE = (
     ("Machine", "Arrête tout", "Arrêt d'urgence de ce que Jarvis est en train de faire (ou touche Échap)."),
     ("Machine", "Libère la carte graphique tout", "Décharge aussi la dictée et la voix clonée pour rendre la mémoire de la carte."),
     ("Machine", "Restaure toutes les fenêtres", "Remet les fenêtres réduites (Jarvis n'agrandit pas tout d'un coup)."),
+    ("Musique", "Compose-moi une chanson sur la mer", "Ouvre le Studio musique avec ce thème dans le style ; rien n'est lancé tant que tu ne cliques pas sur Composer."),
+    ("Musique", "Comment décrire ma musique ?", "La fiche d'aide est dans le Studio musique (« Fiche : comment décrire sa musique »)."),
     ("Lieu", "Ma ville est Nantes", "Donne ou corrige ta ville (météo, carte)."),
 )
 
