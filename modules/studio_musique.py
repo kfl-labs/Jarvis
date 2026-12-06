@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.2.0"}
+MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.2.1"}
 # Règle fondamentale 11 : ce que ce module utilise et ce que la licence en autorise.
 MODULE["licence"] = {"composants": [
         {"id": "ace-step", "nom": "ACE-Step 1.5 (code et modèles)", "licence": "MIT (code et poids, annoncée par le dépôt et les fiches Hugging Face)", "commercial": "oui"}],
@@ -53,7 +53,8 @@ MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 10, 240, 90
 MAX_STYLE, MAX_LYRICS = 600, 4000
 JOB_ID_RE = r"[0-9]{8}_[0-9]{6}_[0-9a-f]{6}"
 FILE_RE = r"musique_[0-9a-f_]+_[0-9]+\.mp3"
-SAVED_RE = r"musique_[0-9]{8}_[0-9]{6}_[0-9a-f]{6}_[0-9]+\.mp3"
+MAX_TITLE = 80
+_RESERVED = {"con", "prn", "aux", "nul"} | {"com%d" % n for n in range(1, 10)} | {"lpt%d" % n for n in range(1, 10)}
 TURBO, SFT = "acestep-v15-turbo", "acestep-v15-sft"
 LM_06, LM_17 = "acestep-5Hz-lm-0.6B", "acestep-5Hz-lm-1.7B"
 # Qualité : un seul menu, en mots simples. « dit » = le modèle qui fabrique le son, « lm » = le petit modèle qui prépare le plan de la chanson.
@@ -525,9 +526,31 @@ def _audio_path(jid, name):
     return path if path.is_file() else None
 
 
+def clean_song_name(raw):
+    """Nom de morceau sûr pour Windows (sans l'extension). Retourne (nom, erreur). Jamais de chemin : seuls lettres, chiffres, accents, espaces et - _ ( ) . , ' & ! sont admis."""
+    name = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if name.lower().endswith(".mp3"):
+        name = name[:-4].strip()
+    if not name:
+        return "", "Donne un nom au morceau."
+    if len(name) > MAX_TITLE:
+        return "", "Nom trop long (" + str(MAX_TITLE) + " caractères au plus)."
+    if re.search(r"[\\/:*?\"<>|\x00-\x1f]", name):
+        return "", "Caractères interdits dans un nom : \\ / : * ? \" < > |"
+    if not re.fullmatch(r"[\w \-().,'&!]+", name):
+        return "", "Ce nom contient un caractère non pris en charge : utilise des lettres, chiffres, espaces et - _ ( ) . , ' & !"
+    if name.startswith(".") or name.endswith((".", " ")) or name.split(".")[0].strip().lower() in _RESERVED:
+        return "", "Ce nom n'est pas autorisé par Windows : change-le."
+    return name, ""
+
+
+def _saved_ok(filename):
+    return filename.lower().endswith(".mp3") and not clean_song_name(filename)[1] and clean_song_name(filename)[0] + ".mp3" == filename
+
+
 def _saved_list():
     try:
-        files = sorted((f for f in MUSIC_SAVED.iterdir() if f.is_file() and re.fullmatch(SAVED_RE, f.name)), key=lambda f: f.stat().st_mtime, reverse=True)
+        files = sorted((f for f in MUSIC_SAVED.iterdir() if f.is_file() and _saved_ok(f.name)), key=lambda f: f.stat().st_mtime, reverse=True)
     except OSError:
         return []
     return [{"name": f.name, "mb": round(f.stat().st_size / 1_048_576, 1)} for f in files[:40]]
@@ -596,7 +619,7 @@ def handle(method, sub, query, body, ctx):
     if method == "GET" and sub == "/savedfile":
         name = str((q.get("name") or [""])[0] if isinstance(q.get("name"), list) else q.get("name") or "")
         path = MUSIC_SAVED / name
-        return (200, path.read_bytes(), "audio/mpeg") if re.fullmatch(SAVED_RE, name) and path.is_file() else (404, {"error": "Morceau introuvable."}, None)
+        return (200, path.read_bytes(), "audio/mpeg") if _saved_ok(name) and path.is_file() else (404, {"error": "Morceau introuvable."}, None)
     if method == "GET" and sub == "/presets":
         return 200, {"genres": GENRES, "max_artist": MAX_ARTIST}, None
     if method == "GET" and sub == "/aide":
@@ -632,13 +655,42 @@ def handle(method, sub, query, body, ctx):
         if path is None:
             return 404, {"error": "Morceau introuvable (les morceaux non sauvegardés sont effacés au prochain démarrage)."}, None
         MUSIC_SAVED.mkdir(parents=True, exist_ok=True)
-        dest = MUSIC_SAVED / path.name
+        title = str(b.get("title") or "").strip()
+        if title:
+            clean, err = clean_song_name(title)
+            if err:
+                return 400, {"error": err}, None
+            dest = MUSIC_SAVED / (clean + ".mp3")
+        else:
+            dest = MUSIC_SAVED / path.name
+        if dest.exists():
+            return 409, {"error": "Un morceau porte déjà ce nom : choisis-en un autre."}, None
         shutil.copy2(path, dest)
         job = _JOBS.get(str(b.get("job")))
         for o in (job or {}).get("outputs", []):
             if o["name"] == path.name:
                 o["saved"] = True
         return 200, {"ok": True, "folder": str(MUSIC_SAVED), "name": dest.name}, None
+    if method == "POST" and sub == "/rename":
+        b = body if isinstance(body, dict) else {}
+        old = str(b.get("old") or "")
+        src = MUSIC_SAVED / old
+        if not _saved_ok(old) or not src.is_file():
+            return 404, {"error": "Morceau introuvable."}, None
+        clean, err = clean_song_name(b.get("new"))
+        if err:
+            return 400, {"error": err}, None
+        dest = MUSIC_SAVED / (clean + ".mp3")
+        if dest.name == src.name:
+            return 200, {"ok": True, "name": src.name}, None
+        if dest.exists() and dest.name.lower() != src.name.lower():
+            return 409, {"error": "Un morceau porte déjà ce nom : choisis-en un autre."}, None
+        try:
+            os.rename(src, dest)
+        except OSError as exc:
+            _log("Renommage impossible : " + str(exc))
+            return 500, {"error": "Renommage impossible (le fichier est peut-être en cours de lecture ailleurs)."}, None
+        return 200, {"ok": True, "name": dest.name}, None
     return 404, {"error": "Route inconnue."}, None
 
 
@@ -874,6 +926,7 @@ const $=id=>document.getElementById(id);
 let timer=null,currentJob=null,blobUrls=[],savedUrls=[],qualities=[],genres=[];
 async function api(path,opts){const r=await fetch(B+path,opts);let d=null;const ct=r.headers.get('Content-Type')||'';if(ct.indexOf('json')>=0){try{d=await r.json()}catch(e){}}return {r,d}}
 function postJson(path,obj){return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)})}
+function suggest(job){const base=String(job.style||'morceau').replace(/[^\p{L}\p{N} \-_().,'&!]/gu,' ').replace(/\s+/g,' ').trim().slice(0,45).trim()||'morceau';return base+' '+new Date().toISOString().slice(0,10)}
 function fmtTime(s){s=Math.round(s||0);return s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s'}
 function setProgress(msg,err){const p=$('muProgress');p.textContent=msg||'';p.classList.toggle('error',!!err)}
 function qNote(){const q=qualities.find(x=>x.id===$('muQuality').value);$('muQualityNote').textContent=q?(q.ok?q.note:q.note+' — '+q.why):''}
@@ -892,9 +945,9 @@ function lock(on){$('muGenerate').disabled=on;$('muCancel').classList.toggle('hi
 async function showResult(job){blobUrls.forEach(u=>URL.revokeObjectURL(u));blobUrls=[];const box=$('muResult');box.replaceChildren();
  for(const o of (job.outputs||[])){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent='Terminé en '+fmtTime(job.elapsed_s)+' · graine '+(o.seed||'—');card.append(t);
   const au=document.createElement('audio');au.controls=true;card.append(au);const act=document.createElement('div');act.className='mu-act';
-  const sv=document.createElement('button');sv.type='button';sv.className='iconbtn';sv.textContent=o.saved?'✓ Sauvegardé':'💾 Sauvegarder';sv.disabled=!!o.saved;
-  sv.addEventListener('click',async()=>{sv.disabled=true;const {r,d}=await postJson('/save',{job:job.id,name:o.name});if(r.ok){sv.textContent='✓ Sauvegardé';sv.title='Dossier : '+d.folder;loadSaved()}else{sv.disabled=false;setProgress((d&&d.error)||'Sauvegarde impossible.',true)}});
-  const dl=document.createElement('a');dl.className='iconbtn';dl.textContent='⬇ Télécharger';dl.style.textDecoration='none';dl.download=o.name;act.append(sv,dl);card.append(act);box.append(card);
+  const ti=document.createElement('input');ti.type='text';ti.maxLength=80;ti.placeholder='Nom du morceau';ti.value=suggest(job);ti.disabled=!!o.saved;ti.style.cssText='flex:1;min-width:140px';const sv=document.createElement('button');sv.type='button';sv.className='iconbtn';sv.textContent=o.saved?'✓ Sauvegardé':'💾 Sauvegarder';sv.disabled=!!o.saved;
+  sv.addEventListener('click',async()=>{sv.disabled=true;const {r,d}=await postJson('/save',{job:job.id,name:o.name,title:ti.value});if(r.ok){sv.textContent='✓ Sauvegardé';sv.title='Dossier : '+d.folder;ti.disabled=true;setProgress('');loadSaved()}else{sv.disabled=false;setProgress((d&&d.error)||'Sauvegarde impossible.',true)}});
+  const dl=document.createElement('a');dl.className='iconbtn';dl.textContent='⬇ Télécharger';dl.style.textDecoration='none';dl.download=o.name;act.append(ti,sv,dl);card.append(act);box.append(card);
   try{const r=await fetch(B+'/file?job='+encodeURIComponent(job.id)+'&name='+encodeURIComponent(o.name));if(!r.ok)throw new Error();const u=URL.createObjectURL(await r.blob());blobUrls.push(u);au.src=u;dl.href=u}catch(e){t.textContent='Morceau illisible (effacé ?)'}}}
 function renderHistory(jobs){const h=$('muHistory');h.replaceChildren();if(!jobs.length){h.innerHTML='<div class="tiny-note">Aucune composition pour le moment.</div>';return}
  jobs.forEach(j=>{const row=document.createElement('div');row.className='mu-item';const t=document.createElement('span');t.textContent=(j.state==='done'?'✔ ':j.state==='failed'?'✘ ':j.state==='cancelled'?'⏹ ':'… ')+j.style.slice(0,60)+' · '+j.duration+' s';row.append(t);
@@ -902,7 +955,10 @@ function renderHistory(jobs){const h=$('muHistory');h.replaceChildren();if(!jobs
 async function loadHistory(){const {d}=await api('/jobs');if(d)renderHistory(d.jobs||[]);return d?d.jobs||[]:[]}
 async function loadSaved(){const {d}=await api('/saved');if(!d)return;savedUrls.forEach(u=>URL.revokeObjectURL(u));savedUrls=[];const box=$('muSaved');box.replaceChildren();
  if(!d.saved.length){box.innerHTML='<div class="tiny-note">Aucun morceau sauvegardé.</div>';return}
- for(const it of d.saved){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent=it.name+' · '+it.mb+' Mo';const au=document.createElement('audio');au.controls=true;card.append(t,au);box.append(card);
+ for(const it of d.saved){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent=it.name+' · '+it.mb+' Mo';const au=document.createElement('audio');au.controls=true;const rb=document.createElement('button');rb.type='button';rb.className='iconbtn';rb.textContent='✏ Renommer';rb.style.marginTop='6px';
+  rb.addEventListener('click',()=>{const inp=document.createElement('input');inp.type='text';inp.maxLength=80;inp.value=it.name.replace(/\.mp3$/i,'');inp.style.cssText='width:100%;margin-top:6px';const ok=document.createElement('button');ok.type='button';ok.className='iconbtn';ok.textContent='OK';ok.style.marginTop='6px';const msg=document.createElement('span');msg.className='tiny-note';rb.replaceWith(inp);inp.after(ok);ok.after(msg);inp.focus();inp.select();
+   const go=async()=>{const {r,d}=await postJson('/rename',{old:it.name,new:inp.value});if(r.ok){loadSaved()}else{msg.textContent=' '+((d&&d.error)||'Renommage impossible.')}};ok.addEventListener('click',go);inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()})});
+  card.append(t,au,rb);box.append(card);
   try{const r=await fetch(B+'/savedfile?name='+encodeURIComponent(it.name));if(!r.ok)throw new Error();const u=URL.createObjectURL(await r.blob());savedUrls.push(u);au.src=u}catch(e){t.textContent=it.name+' (illisible)'}}}
 async function poll(){if(!currentJob)return;const {d}=await api('/job?id='+encodeURIComponent(currentJob));if(!d){timer=setTimeout(poll,2500);return}
  if(d.state==='queued'||d.state==='running'){setProgress((d.progress||'En cours')+' · '+fmtTime(d.elapsed_s));timer=setTimeout(poll,2000);return}

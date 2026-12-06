@@ -9290,6 +9290,38 @@ class V0884StudioMusique(unittest.TestCase):
         self.assertIn("Aider à écrire le style", html); self.assertIn("Aider à écrire les paroles", html); self.assertIn("Fiche : comment décrire sa musique", html)
         self.assertIn("90 s ou plus", js)
 
+    def test_20_renommer_les_morceaux_sauvegardes(self):
+        import json as _j
+        st, job = self.run_job(); name = job["outputs"][0]["name"]; M = self.M
+        post = lambda path, obj: (lambda r: (r[0], _j.loads(r[1])))(self.req("POST", "/api/mod/studio_musique/" + path, obj))
+        self.assertEqual(post("save", {"job": job["id"], "name": name, "title": "Chanson des enfants (v1)"})[0], 200)
+        self.assertTrue((M.MUSIC_SAVED / "Chanson des enfants (v1).mp3").is_file())
+        listed = _j.loads(self.req("GET", "/api/mod/studio_musique/saved")[1])["saved"]; self.assertEqual([x["name"] for x in listed], ["Chanson des enfants (v1).mp3"])
+        self.assertEqual(self.req("GET", "/api/mod/studio_musique/savedfile?name=" + "Chanson%20des%20enfants%20(v1).mp3")[0], 200)
+        # même nom : refus, rien d'écrasé ; nom invalide : refus
+        self.assertEqual(post("save", {"job": job["id"], "name": name, "title": "Chanson des enfants (v1)"})[0], 409)
+        for bad in ("a/b", "..\\x", "con", "x" * 90, "a:b"):
+            self.assertEqual(post("save", {"job": job["id"], "name": name, "title": bad})[0], 400, repr(bad))
+        # renommage
+        (M.MUSIC_SAVED / "Autre.mp3").write_bytes(b"autre")
+        self.assertEqual(post("rename", {"old": "Chanson des enfants (v1).mp3", "new": "Autre"})[0], 409); self.assertEqual((M.MUSIC_SAVED / "Autre.mp3").read_bytes(), b"autre")
+        st, out = post("rename", {"old": "Chanson des enfants (v1).mp3", "new": "Les briques et les blocs.mp3"})
+        self.assertEqual((st, out["name"]), (200, "Les briques et les blocs.mp3"))
+        self.assertTrue((M.MUSIC_SAVED / "Les briques et les blocs.mp3").is_file()); self.assertFalse((M.MUSIC_SAVED / "Chanson des enfants (v1).mp3").exists())
+        self.assertEqual(post("rename", {"old": "Les briques et les blocs.mp3", "new": "les BRIQUES et les blocs"})[0], 200)   # seule la casse change
+        self.assertEqual(post("rename", {"old": "les BRIQUES et les blocs.mp3", "new": "x/../../y"})[0], 400)
+        # évasions : ancien nom hors dossier, fichier qui n'est pas un mp3 sûr
+        (M.MUSIC_ROOT / "dehors.mp3").write_bytes(b"secret"); (M.MUSIC_SAVED / "note.txt").write_text("x")
+        for old in ("../dehors.mp3", "..\\dehors.mp3", "note.txt", "absent.mp3", ""):
+            self.assertEqual(post("rename", {"old": old, "new": "ok"})[0], 404, old)
+        self.assertEqual(post("rename", {"old": "Autre.mp3", "new": "a|b"})[0], 400)
+        st, out = post("rename", {"old": "Autre.mp3", "new": "a/b"}); self.assertEqual(st, 400); self.assertIn("interdits", out["error"])
+        for esc in ("..%2Fdehors.mp3", "../dehors.mp3", "..%5Cdehors.mp3"):
+            self.assertEqual(self.req("GET", "/api/mod/studio_musique/savedfile?name=" + esc)[0], 404, esc)
+        self.assertEqual((M.MUSIC_ROOT / "dehors.mp3").read_bytes(), b"secret")
+        self.assertNotIn("note.txt", [x["name"] for x in _j.loads(self.req("GET", "/api/mod/studio_musique/saved")[1])["saved"]])
+        js = M.script_js(); self.assertIn("✏ Renommer", js); self.assertIn("postJson('/rename',{old:it.name,new:inp.value})", js); self.assertIn("title:ti.value", js)
+
     def test_09_auto_test_et_installs(self):
         self.M.self_test()
         self.assertTrue(any(r[0] == "ok" for r in self.M.installs()))
