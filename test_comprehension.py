@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -9284,7 +9284,7 @@ class V0884StudioMusique(unittest.TestCase):
             self.assertIn('id="%s"' % ident, html)
         self.assertIn("{style:$('muStyle').value,artist:$('muArtist').value,lyrics:$('muLyrics').value", js, "seuls les champs envoyés au moteur partent")
         self.assertNotIn("muStyleFr').value,artist", js); self.assertNotIn("muLyricsFr').value,quality", js)
-        self.assertIn("postJson('/help_style',{text:$('muStyleFr').value})", js); self.assertIn("postJson('/help_lyrics',{text:$('muLyricsFr').value})", js)
+        self.assertIn("postJson('/help_style',{text:$('muStyleFr').value})", js); self.assertIn("postJson('/help_lyrics',{text:$('muLyricsFr').value,verse:", js)
         self.assertEqual(js.count("muLyrics').value="), 1, "le bouton des paroles est le seul à écrire dans les paroles")
         self.assertEqual(js.count("muStyle').value=g.style")+js.count("muStyle').value=d.style"), 2)
         self.assertIn("Aider à écrire le style", html); self.assertIn("Aider à écrire les paroles", html); self.assertIn("Fiche : comment décrire sa musique", html)
@@ -9321,6 +9321,60 @@ class V0884StudioMusique(unittest.TestCase):
         self.assertEqual((M.MUSIC_ROOT / "dehors.mp3").read_bytes(), b"secret")
         self.assertNotIn("note.txt", [x["name"] for x in _j.loads(self.req("GET", "/api/mod/studio_musique/saved")[1])["saved"]])
         js = M.script_js(); self.assertIn("✏ Renommer", js); self.assertIn("postJson('/rename',{old:it.name,new:inp.value})", js); self.assertIn("title:ti.value", js)
+
+    def test_21_supprimer_vers_la_corbeille(self):
+        import json as _j
+        st, job = self.run_job(); name = job["outputs"][0]["name"]; M = self.M
+        post = lambda path, obj: (lambda r: (r[0], _j.loads(r[1])))(self.req("POST", "/api/mod/studio_musique/" + path, obj))
+        post("save", {"job": job["id"], "name": name, "title": "Chanson A"})
+        (M.MUSIC_ROOT / "dehors.mp3").write_bytes(b"secret"); (M.MUSIC_SAVED / "note.txt").write_text("x")
+        for bad in ("../dehors.mp3", "..\\dehors.mp3", "note.txt", "absent.mp3", ""):
+            self.assertEqual(post("delete", {"name": bad})[0], 404, bad)
+        self.assertEqual((M.MUSIC_ROOT / "dehors.mp3").read_bytes(), b"secret"); self.assertTrue((M.MUSIC_SAVED / "note.txt").is_file())
+        self.assertEqual(post("delete", {"name": "Chanson A.mp3"})[0], 200)
+        self.assertFalse((M.MUSIC_SAVED / "Chanson A.mp3").exists()); self.assertTrue((M.MUSIC_ROOT / "corbeille" / "Chanson A.mp3").is_file())   # récupérable
+        # même nom une 2e fois : rien n'est écrasé dans la corbeille
+        post("save", {"job": job["id"], "name": name, "title": "Chanson A"}); self.assertEqual(post("delete", {"name": "Chanson A.mp3"})[0], 200)
+        self.assertEqual(len(list((M.MUSIC_ROOT / "corbeille").glob("*.mp3"))), 2)
+        self.assertEqual(_j.loads(self.req("GET", "/api/mod/studio_musique/saved")[1])["saved"], [])
+        js = M.script_js(); self.assertIn("🗑 Supprimer", js); self.assertIn("postJson('/delete',{name:it.name})", js); self.assertNotIn("confirm(", js)
+
+    def test_22_manieres_de_chanter(self):
+        M = self.M
+        txt = "Couplet 1\nla la\nRefrain\nho ho\nCouplet 2 - whispered\nsss\nRefrain final\nHA"
+        out = M.restructure_lyrics(txt, verse="raspy vocal", chorus="aggressive")["lyrics"]
+        self.assertIn("[Verse 1 - raspy vocal]", out); self.assertIn("[Chorus - aggressive]", out)
+        self.assertIn("[Verse 2 - whispered]", out); self.assertNotIn("whispered - raspy", out)      # le choix de l'utilisateur est gardé
+        self.assertEqual(M.restructure_lyrics("Couplet 1\nla\nRefrain\nho")["lyrics"], "[Verse 1]\nla\n\n[Chorus]\nho")                 # menus vides : comme avant
+        self.assertIn("[Bridge]", M.restructure_lyrics("Pont\nx", verse="raspy vocal", chorus="aggressive")["lyrics"])             # le pont n'est pas touché
+        g = {x["id"]: x for x in M.GENRES}
+        self.assertEqual((g["metal"]["verse"], g["metal"]["chorus"], g["rap"]["verse"]), ("raspy vocal", "aggressive", "spoken word"))
+        self.assertIn("[Verse 1 - raspy vocal]", g["metal"]["conseil"])
+        import json as _j
+        st, body = self.req("POST", "/api/mod/studio_musique/help_lyrics", {"text": "Couplet 1\nla\nRefrain\nho", "verse": "raspy vocal", "chorus": "aggressive"})
+        self.assertEqual(st, 200); self.assertIn("[Chorus - aggressive]", _j.loads(body)["lyrics"])
+        st, body = self.req("POST", "/api/mod/studio_musique/help_lyrics", {"text": "Couplet 1\nla", "verse": "n'importe quoi; drop"})
+        self.assertNotIn("drop", _j.loads(body).get("lyrics", ""))                                                                  # seules les valeurs de la liste sont acceptées
+        js = M.script_js(); self.assertIn("verse:$('muVerseStyle').value", js); self.assertIn("muChorusStyle", M.body_html())
+
+    def test_23_commandes_par_le_chat_vrai_circuit(self):
+        M = self.M
+        reply_text = "**Titre : Les Lego**\n---\n[Couplet 1]\nOn construit des tours très hautes en riant\nOn joue dehors au soleil levant\n\n[Refrain]\nLego, Pokémon, Minecraft, on y va\nTous ensemble, c'est parti"
+        class Ctx:
+            def last_reply(self, cid, min_len=120): return reply_text
+        r = M.chat(Ctx(), 1, "envoie le texte dans le Studio music en mode rap")
+        f = r["action"]["champs"]; self.assertEqual(f["muPreset"], "rap"); self.assertIn("On construit", f["muLyricsFr"]); self.assertNotIn("**", f["muLyricsFr"]); self.assertNotIn("Titre", f["muLyricsFr"])
+        self.assertIn("[Refrain]", f["muLyricsFr"]); self.assertIn("je ne lance rien", r["reply"])
+        class Vide:
+            def last_reply(self, cid, min_len=120): return ""
+        r = M.chat(Vide(), 1, "envoie le texte dans le studio musique"); self.assertNotIn("champs", r["action"]); self.assertIn("pas trouvé", r["reply"])
+        self.assertIsNone(M.chat(Ctx(), 1, "écris-moi une chanson sur les dragons")); self.assertIsNone(M.chat(Ctx(), 1, "écris les paroles d'une chanson"))
+        self.assertIsNone(M.chat(Ctx(), 1, "fais-moi une chanson depuis spotify")); self.assertIsNone(M.chat(Ctx(), 1, "joue la musique de la playlist")); self.assertIsNone(M.chat(Ctx(), 1, "sépare la voix de cette musique"))
+        # vrai circuit : _v810_handle doit atteindre le module, pas Qwen (None = Qwen répond)
+        out = J._v810_handle(1, "compose-moi une chanson metal sur les dragons", [], pause=lambda s: None)
+        self.assertIsNotNone(out); self.assertIn("Studio musique", out if isinstance(out, str) else out.get("reply", ""))
+        self.assertIsNone(J._v810_handle(1, "écris-moi une chanson sur les dragons", [], pause=lambda s: None))
+        self.assertIsNone(J._v810_handle(1, "peux-tu m'expliquer ce qu'est un pont dans une chanson", [], pause=lambda s: None))
 
     def test_09_auto_test_et_installs(self):
         self.M.self_test()
@@ -13963,7 +14017,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16677,7 +16731,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16812,7 +16866,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.85.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.86.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23583,7 +23637,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -25251,7 +25305,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
 
 
 # =====================================================================================================================================
@@ -25716,7 +25770,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.85.0")
+        self.assertEqual(J.VERSION, "8.86.0")
 
 
 class V08800PageLicence(unittest.TestCase):

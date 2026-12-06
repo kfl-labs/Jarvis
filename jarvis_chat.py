@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.85.0"
+VERSION = "8.86.0"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -8953,6 +8953,9 @@ def _v872_drop_stale_pending(conversation_id):
 
 
 # V8.66 : « Quand j'entends X, écris Y » (carnet de mots) est UNE consigne pour le Studio vocal : la découpe en étapes en garderait seulement « écris Y ».
+# V8.86.0 : « compose-moi une chanson… » / « envoie le texte dans le Studio musique » vont au module AVANT la compréhension de dictée (sinon Qwen répond et invente une génération)
+_V886_MUSIQUE_EARLY = re.compile(r"\b(?:(?:compose|composer|genere|generer|cree|creer|fais|faire|produis|produire|lance|lancer)\b[^.!?]{0,40}?\b(?:chanson|musique|morceau)|studio (?:de )?(?:musique|music))\b")
+_V886_MUSIQUE_NOT = re.compile(r"\b(?:liste|lecteur|spotify|youtube|ecoute\w*|volume|joue\w*|playlist|radio|telecharg\w*)\b")
 _V866_CARNET_EARLY = re.compile(r"^(?:jarvis )?(?:quand|lorsque|si) (?:je dis|j entends|tu entends|tu comprends|tu transcris)\b.*\b(?:ecris|mets|met|corrige|transcris|remplace)\b")
 
 
@@ -10512,7 +10515,7 @@ def _v810_handle_inner(conversation_id, message_text, previous_user_messages=(),
     # V8.61.2 : « Dans le champ X, écris Y » est UNE commande pour le module Écran : la découpe en étapes en gardait seulement « écris Y »
     # et l'écrivait dans le Bloc-notes. Le message entier est donc proposé d'abord aux modules.
     _folded_early = _v810_fold(message_text)
-    if _V862_FIELD_FIRST.match(_folded_early) or _V8622_WINSEARCH.search(_folded_early) or _V866_CARNET_EARLY.match(_folded_early):
+    if _V862_FIELD_FIRST.match(_folded_early) or _V8622_WINSEARCH.search(_folded_early) or _V866_CARNET_EARLY.match(_folded_early) or (_V886_MUSIQUE_EARLY.search(_folded_early) and not _V886_MUSIQUE_NOT.search(_folded_early)):
         early = _modules_chat(conversation_id, message_text)
         if early is not None:
             return early
