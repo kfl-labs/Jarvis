@@ -106,7 +106,7 @@ CFG.appliquer_caches()          # modèles téléchargés par l'installateur dan
 DB_PATH = ROOT / "jarvis_chat.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
-VERSION = "8.86.0"
+VERSION = "8.86.1"
 # Token en mémoire : renouvelé à chaque démarrage, jamais journalisé.
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -10515,7 +10515,7 @@ def _v810_handle_inner(conversation_id, message_text, previous_user_messages=(),
     # V8.61.2 : « Dans le champ X, écris Y » est UNE commande pour le module Écran : la découpe en étapes en gardait seulement « écris Y »
     # et l'écrivait dans le Bloc-notes. Le message entier est donc proposé d'abord aux modules.
     _folded_early = _v810_fold(message_text)
-    if _V862_FIELD_FIRST.match(_folded_early) or _V8622_WINSEARCH.search(_folded_early) or _V866_CARNET_EARLY.match(_folded_early) or (_V886_MUSIQUE_EARLY.search(_folded_early) and not _V886_MUSIQUE_NOT.search(_folded_early)):
+    if _V862_FIELD_FIRST.match(_folded_early) or _V8622_WINSEARCH.search(_folded_early) or _V866_CARNET_EARLY.match(_folded_early) or (_V886_MUSIQUE_EARLY.search(_folded_early) and not _V886_MUSIQUE_NOT.search(_folded_early)) or _modules_dialog_active(conversation_id):
         early = _modules_chat(conversation_id, message_text)
         if early is not None:
             return early
@@ -12330,6 +12330,21 @@ def _modules_chat_multi(conversation_id, message_text):
     tail = last[len(found and bodies[-1]):] if last.startswith(bodies[-1]) else ""
     head = f"J'ai compris {len(found)} demandes dans ton message :\n\n"
     return head + "\n\n".join(f"{i}. {b}" for i, b in enumerate(bodies, 1)) + tail
+
+
+def _modules_dialog_active(conversation_id):
+    """V8.86.1 : un module peut avoir un dialogue de questions ouvert (dialog_active(cid)) : les messages courts (« homme », « 2 minutes », « oui ») lui sont alors proposés AVANT la compréhension de dictée."""
+    with _MODULES_LOCK:
+        entries = [e for e in _MODULES.values() if e.get("state") == "ok" and e.get("mod") is not None]
+    for e in entries:
+        fn = getattr(e["mod"], "dialog_active", None)
+        if callable(fn):
+            try:
+                if fn(conversation_id):
+                    return True
+            except Exception:
+                pass
+    return False
 
 
 def _modules_on_message(conversation_id):

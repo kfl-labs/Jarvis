@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -9364,7 +9364,7 @@ class V0884StudioMusique(unittest.TestCase):
             def last_reply(self, cid, min_len=120): return reply_text
         r = M.chat(Ctx(), 1, "envoie le texte dans le Studio music en mode rap")
         f = r["action"]["champs"]; self.assertEqual(f["muPreset"], "rap"); self.assertIn("On construit", f["muLyricsFr"]); self.assertNotIn("**", f["muLyricsFr"]); self.assertNotIn("Titre", f["muLyricsFr"])
-        self.assertIn("[Refrain]", f["muLyricsFr"]); self.assertIn("je ne lance rien", r["reply"])
+        self.assertIn("[Refrain]", f["muLyricsFr"]); self.assertIn("Voix d'homme", r["reply"])
         class Vide:
             def last_reply(self, cid, min_len=120): return ""
         r = M.chat(Vide(), 1, "envoie le texte dans le studio musique"); self.assertNotIn("champs", r["action"]); self.assertIn("pas trouvé", r["reply"])
@@ -9375,6 +9375,98 @@ class V0884StudioMusique(unittest.TestCase):
         self.assertIsNotNone(out); self.assertIn("Studio musique", out if isinstance(out, str) else out.get("reply", ""))
         self.assertIsNone(J._v810_handle(1, "écris-moi une chanson sur les dragons", [], pause=lambda s: None))
         self.assertIsNone(J._v810_handle(1, "peux-tu m'expliquer ce qu'est un pont dans une chanson", [], pause=lambda s: None))
+
+    LYR = "[Couplet 1]\nOn construit des tours très hautes en riant\nOn joue dehors au soleil levant\n\n[Refrain]\nLego, Pokémon, Minecraft, on y va\nTous ensemble, c'est parti"
+
+    def _ctx(self):
+        lyr = self.LYR
+        class Ctx:
+            def last_reply(self, cid, min_len=120): return lyr
+            def unload_llm(self): return None
+            def release_whisper(self): return None
+            def ask_llm(self, system, user, max_tokens=0, timeout=0):
+                return "[Couplet 1]\nLes dragons volent haut dans le ciel\nIls crachent du feu rouge et doré\n\n[Refrain]\nDragons, dragons, on les entend gronder\nDragons, dragons, rien ne peut les arrêter" if "paroles" in system else "heavy metal, distorted guitars"
+        return Ctx()
+
+    def say(self, ctx, cid, text):
+        self.M.on_message(cid)
+        return self.M.chat(ctx, cid, text)
+
+    def test_24_dialogue_questions_recap_et_oui(self):
+        import json as _j
+        M, ctx, cid = self.M, self._ctx(), 41
+        r = self.say(ctx, cid, "Envoie-moi le texte dans Studio Music. Génère-moi la musique. En mode Metal, style ACDC. Toujours.")
+        self.assertIn("Quelle durée", r["reply"]); self.assertEqual(r["action"]["champs"]["muPreset"], "metal"); self.assertEqual(r["action"]["champs"]["muArtist"], "ACDC")
+        self.assertIn("[Chorus - aggressive]", r["action"]["champs"]["muLyrics"]); self.assertTrue(M.dialog_active(cid)); self.assertTrue(J._modules_dialog_active(cid))
+        self.assertIsNone(self.say(ctx, cid, "blabla sans rapport"))                 # message hors sujet : le dialogue ne l'avale pas
+        r = self.say(ctx, cid, "2 minutes"); self.assertIn("Quelle qualité", r["reply"]); self.assertEqual(r["action"]["champs"]["muDuration"], 120)
+        r = self.say(ctx, cid, "comme d'habitude"); self.assertIn("Récapitulatif", r["reply"]); self.assertIn("ACDC", r["reply"]); self.assertIn("Je lance", r["reply"])
+        self.assertEqual(self.launched, [])                                             # rien n'est lancé avant le oui
+        # un message entre le récap et le oui : le oui ne vaut plus
+        self.say(ctx, cid, "au fait, quelle heure est-il ?"); self.assertIsNone(self.say(ctx, cid, "oui")); self.assertEqual(self.launched, [])
+        r = self.say(ctx, cid, "durée 100 secondes"); self.assertIn("Récapitulatif", r["reply"]); self.assertIn("100 s", r["reply"])      # une correction refait le récap
+        r = self.say(ctx, cid, "oui"); self.assertIn("C'est lancé", r["reply"]); jid = r["action"]["champs"]["muJob"]
+        self.assertFalse(M.dialog_active(cid))
+        import time
+        for _ in range(200):
+            st, d = self.req("GET", "/api/mod/studio_musique/job?id=" + jid); job = _j.loads(d)
+            if job["state"] not in ("queued", "running"): break
+            time.sleep(0.1)
+        self.assertEqual(job["state"], "done"); self.assertEqual(len(self.launched), 1); p = self.posted[-1]
+        self.assertIn("male vocal", p["prompt"]); self.assertIn("ACDC", p["prompt"]); self.assertIn("[Chorus - aggressive]", p["lyrics"]); self.assertIn("[Verse 1 - raspy vocal]", p["lyrics"]); self.assertEqual(p["audio_duration"], 100)
+        self.assertIsNone(self.say(ctx, cid, "oui"))                                    # plus de dialogue : aucun relancement
+
+    def test_25_dialogue_annulation_peremption_et_refus(self):
+        M, ctx, cid = self.M, self._ctx(), 42
+        r = self.say(ctx, cid, "compose-moi une chanson metal sur les dragons")
+        self.assertIn("écris les paroles", r["reply"]); self.assertIn("dragons", r["reply"])
+        r = self.say(ctx, cid, "écris les paroles"); self.assertIn("Quelle durée", r["reply"]); self.assertIn("Dragons", r["action"]["champs"]["muLyricsFr"])
+        r = self.say(ctx, cid, "durée 9999 secondes"); self.assertIn("doit être entre", r["reply"])
+        r = self.say(ctx, cid, "non"); self.assertIn("j'annule", r["reply"]); self.assertFalse(M.dialog_active(cid)); self.assertEqual(self.launched, [])
+        # péremption : un oui trop tardif ne lance rien
+        self.say(ctx, cid, "compose-moi une chanson metal en instrumental"); self.say(ctx, cid, "comme d'habitude")
+        M._DIALOG[cid]["t"] -= 400; self.assertIsNone(self.say(ctx, cid, "oui")); self.assertEqual(self.launched, [])
+        # instrumental : pas de paroles envoyées
+        self.say(ctx, cid, "compose-moi une chanson techno instrumental comme d'habitude"); r = self.say(ctx, cid, "oui")
+        self.assertIn("C'est lancé", r["reply"]); import time; time.sleep(1.5); self.assertEqual(self.posted[-1]["lyrics"], "[Instrumental]")
+        # mode non installé : refus clair, rien lancé
+        n = len(self.launched); self.say(ctx, cid, "compose-moi une chanson metal en instrumental qualité précis comme d'habitude"); r = self.say(ctx, cid, "oui")
+        self.assertIn("pas prêt", r["reply"]); self.assertEqual(len(self.launched), n)
+        # sans paroles récentes : message honnête
+        class Vide:
+            def last_reply(self, cid, min_len=120): return ""
+        self.assertIn("pas trouvé", self.say(Vide(), 43, "envoie le texte dans le studio musique")["reply"])
+
+    def test_26_fiche_de_resultat(self):
+        import json as _j
+        st, job = self.run_job(); name = job["outputs"][0]["name"]; M = self.M
+        post = lambda path, obj: (lambda r: (r[0], _j.loads(r[1])))(self.req("POST", "/api/mod/studio_musique/" + path, obj))
+        post("save", {"job": job["id"], "name": name, "title": "Fiche A"})
+        st, raw = self.req("GET", "/api/mod/studio_musique/fiche?name=Fiche%20A.mp3"); f = _j.loads(raw)
+        self.assertEqual((st, f["type"], f["outil"], f["demande"]["style"], f["demande"]["duree_s"], f["fichier"], f["parent"]), (200, "audio", "studio_musique", "pop douce", 30, "Fiche A.mp3", None))
+        self.assertEqual(f["demande"]["graine"], "77")
+        self.assertNotIn("Fiche A.json", [x["name"] for x in _j.loads(self.req("GET", "/api/mod/studio_musique/saved")[1])["saved"]])
+        post("rename", {"old": "Fiche A.mp3", "new": "Fiche B"})
+        self.assertFalse((M.MUSIC_SAVED / "Fiche A.json").exists()); self.assertEqual(_j.loads(self.req("GET", "/api/mod/studio_musique/fiche?name=Fiche%20B.mp3")[1])["fichier"], "Fiche B.mp3")
+        post("delete", {"name": "Fiche B.mp3"})
+        self.assertTrue((M.MUSIC_ROOT / "corbeille" / "Fiche B.json").is_file()); self.assertFalse((M.MUSIC_SAVED / "Fiche B.json").exists())
+        for bad in ("../x.mp3", "x.json", "absent.mp3"):
+            self.assertEqual(self.req("GET", "/api/mod/studio_musique/fiche?name=" + bad)[0], 404, bad)
+
+    def test_27_dialogue_par_le_vrai_circuit(self):
+        M, ctx, cid = self.M, self._ctx(), 44
+        J._modules_on_message(cid)
+        out = J._v810_handle(cid, "compose-moi une chanson metal sur les dragons", [], pause=lambda s: None)
+        self.assertIn("Studio musique", out if isinstance(out, str) else out.get("reply", "")); self.assertTrue(J._modules_dialog_active(cid))
+        J._modules_on_message(cid)
+        out = J._v810_handle(cid, "instrumental", [], pause=lambda s: None)                  # réponse courte : doit atteindre le module, pas Qwen
+        self.assertIsNotNone(out); self.assertIn("Quelle durée", out if isinstance(out, str) else out.get("reply", ""))
+        J._modules_on_message(cid); out = J._v810_handle(cid, "2 minutes", [], pause=lambda s: None)
+        self.assertIsNotNone(out); self.assertIn("Quelle qualité", out if isinstance(out, str) else out.get("reply", ""))
+        M._DIALOG[cid]["t"] -= 700                                                            # dialogue périmé : plus capté, Qwen reprend la main
+        self.assertFalse(M.dialog_active(cid)); self.assertIsNone(self.say(ctx, cid, "2 minutes")); self.assertNotIn(cid, M._DIALOG)
+        self.say(ctx, 45, "compose-moi une chanson metal sur les dragons")
+        J._modules_on_message(45); J._v810_handle(45, "non", [], pause=lambda s: None); self.assertFalse(J._modules_dialog_active(45))
 
     def test_09_auto_test_et_installs(self):
         self.M.self_test()
@@ -14017,7 +14109,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16731,7 +16823,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16866,7 +16958,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.86.0"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.86.1"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23637,7 +23729,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -25305,7 +25397,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
 
 
 # =====================================================================================================================================
@@ -25770,7 +25862,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.86.0")
+        self.assertEqual(J.VERSION, "8.86.1")
 
 
 class V08800PageLicence(unittest.TestCase):
