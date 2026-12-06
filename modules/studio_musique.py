@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.2.1"}
+MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.3.0"}
 # Règle fondamentale 11 : ce que ce module utilise et ce que la licence en autorise.
 MODULE["licence"] = {"composants": [
         {"id": "ace-step", "nom": "ACE-Step 1.5 (code et modèles)", "licence": "MIT (code et poids, annoncée par le dépôt et les fiches Hugging Face)", "commercial": "oui"}],
@@ -74,9 +74,11 @@ GENRES = [
     {"id": "techno", "label": "Techno", "style": "techno, 130 bpm, driving four-on-the-floor kick, dark analog synth bassline, hypnotic, club, male vocal", "confirme": True,
      "conseil": "Pour de la techno, peu de paroles : une ou deux phrases répétées marchent mieux."},
     {"id": "rap", "label": "Rap / hip-hop", "style": "hip-hop, trap beat, heavy 808 bass, crisp hi-hats, male rapper, aggressive flow", "confirme": True,
-     "conseil": "Dans les paroles, écris Couplet - spoken word (le bouton d'aide traduit « Couplet » en [Verse])."},
+     "verse": "spoken word", "chorus": "",
+     "conseil": "Les menus « Manière de chanter » sont remplis : le bouton d'aide écrira [Verse 1 - spoken word] pour chaque couplet."},
     {"id": "metal", "label": "Metal", "style": "heavy metal, distorted electric guitars, double bass drums, aggressive male vocal, powerful, raspy", "confirme": True,
-     "conseil": "Ajoute « raspy vocal » dans la balise du couplet et « aggressive » dans celle du refrain."},
+     "verse": "raspy vocal", "chorus": "aggressive",
+     "conseil": "Les menus « Manière de chanter » sont remplis : le bouton d'aide écrira [Verse 1 - raspy vocal] pour chaque couplet et [Chorus - aggressive] pour chaque refrain."},
     {"id": "funk", "label": "Funk", "style": "funk, slap bass, tight rhythm guitar, brass section, groovy, upbeat, male vocal", "confirme": False, "conseil": ""},
     {"id": "reggae", "label": "Reggae", "style": "reggae, offbeat guitar skank, deep bass, laid-back groove, warm organ, male vocal", "confirme": False, "conseil": ""},
     {"id": "classique", "label": "Classique / orchestral", "style": "classical orchestral, strings, piano, woodwinds, elegant, emotional, instrumental", "confirme": False,
@@ -102,6 +104,8 @@ STYLE_SYSTEM = ("Tu traduis une description de musique, écrite en français, en
                 "Si l'utilisateur précise une voix d'homme, écris « male vocal » ; une voix de femme, « female vocal ». "
                 "Ne rajoute ni genre ni instrument que l'utilisateur n'a pas évoqués, sauf pour compléter naturellement. Garde tel quel un nom d'artiste cité.")
 MAX_ARTIST = 60
+# Manière de chanter proposée dans les menus (un mot de la documentation d'ACE-Step, ajouté DANS la balise de section : [Verse 1 - raspy vocal]).
+SING_STYLES = ["raspy vocal", "aggressive", "powerful", "anthemic", "whispered", "spoken word", "falsetto", "soft"]
 
 _JOBS = {}
 _LOCK = threading.RLock()
@@ -631,7 +635,8 @@ def handle(method, sub, query, body, ctx):
         lyrics = str((body or {}).get("text") or "")
         if len(lyrics) > MAX_LYRICS:
             return 400, {"error": "Les paroles sont trop longues (" + str(MAX_LYRICS) + " caractères au plus)."}, None
-        return 200, restructure_lyrics(lyrics), None
+        b_ = body if isinstance(body, dict) else {}
+        return 200, restructure_lyrics(lyrics, str(b_.get("verse") or ""), str(b_.get("chorus") or "")), None
     if method == "POST" and sub == "/generate":
         req, err = clean_request(body)
         if err:
@@ -671,6 +676,23 @@ def handle(method, sub, query, body, ctx):
             if o["name"] == path.name:
                 o["saved"] = True
         return 200, {"ok": True, "folder": str(MUSIC_SAVED), "name": dest.name}, None
+    if method == "POST" and sub == "/delete":
+        name = str((body or {}).get("name") or "") if isinstance(body, dict) else ""
+        src = MUSIC_SAVED / name
+        if not _saved_ok(name) or not src.is_file():
+            return 404, {"error": "Morceau introuvable."}, None
+        bin_dir = MUSIC_ROOT / "corbeille"
+        try:
+            bin_dir.mkdir(parents=True, exist_ok=True)
+            dest = bin_dir / name
+            if dest.exists():
+                dest = bin_dir / (src.stem + " " + datetime.now().strftime("%Y%m%d_%H%M%S") + ".mp3")
+            os.replace(src, dest)
+        except OSError as exc:
+            _log("Suppression impossible : " + str(exc))
+            return 500, {"error": "Suppression impossible (le fichier est peut-être en cours de lecture ailleurs)."}, None
+        _log("Morceau mis à la corbeille : " + name)
+        return 200, {"ok": True, "folder": str(bin_dir)}, None
     if method == "POST" and sub == "/rename":
         b = body if isinstance(body, dict) else {}
         old = str(b.get("old") or "")
@@ -782,16 +804,22 @@ def _section_tag(line):
     return None
 
 
-def restructure_lyrics(text):
+def restructure_lyrics(text, verse="", chorus=""):
     """Met les noms de sections en anglais comme ACE-Step les attend ([Verse 1], [Chorus]…), une ligne vide avant chaque section. Les paroles ne sont JAMAIS modifiées.
     Retourne {"lyrics", "changes": [(avant, après)], "notes": [...]}."""
     lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
     out, changes, notes, found = [], [], [], 0
+    verse, chorus = (verse if verse in SING_STYLES else ""), (chorus if chorus in SING_STYLES else "")
     for line in lines:
         hit = _section_tag(line)
         if hit:
             tag, kept = hit
             found += 1
+            if " - " not in tag:                                   # la manière de chanter choisie n'écrase jamais celle que tu as écrite toi-même
+                if verse and re.fullmatch(r"Verse(?: \d+)?", tag):
+                    tag += " - " + verse
+                elif chorus and tag in ("Chorus", "Final Chorus"):
+                    tag += " - " + chorus
             new = "[" + tag + "]"
             if line.strip() != new:
                 changes.append((line.strip(), new))
@@ -809,27 +837,66 @@ def restructure_lyrics(text):
 
 
 # ------------------------------------------------------------------------------------------------ commande par le chat
-_CHAT_RE = re.compile(r"\b(?:compose|composer|fais|fait|faire|genere|generer|cree|creer|ecris|ecrire)\b[^.!?]{0,40}?\b(?:chanson|musique|morceau|titre musical)\b(?P<rest>.*)", re.I)
+_MAKE_VERBS = r"(?:compose|composer|genere|generer|cree|creer|fais|faire|produis|produire|lance|lancer)"
+_CHAT_MAKE = re.compile(r"\b" + _MAKE_VERBS + r"\b[^.!?]{0,40}?\b(?:chanson|musique|morceau|titre musical)\b")
+_CHAT_STUDIO = re.compile(r"\bstudio (?:de )?(?:musique|music)\b")
+_CHAT_SEND = re.compile(r"\b(?:envoie|envoyer|mets|mettre|met|copie|copier|colle|coller|passe|passer|transfere|transferer)\b[^.!?]{0,40}?\b(?:texte|paroles?|chanson)\b")
+_CHAT_NOT = re.compile(r"\b(?:separ\w*|extrai\w*|transcri\w*|couper|coupe|liste|playlist|spotify|youtube|volume|ecoute\w*|joue\w*|lecteur|radio|telecharg\w*)\b")
+_GENRE_WORDS = [("metal", r"metal|hard rock|heavy"), ("rap", r"rap|hip ?hop|trap"), ("techno", r"techno"), ("funk", r"funk"), ("reggae", r"reggae"), ("classique", r"classique|orchestre|symphon\w*"),
+                ("jazz", r"jazz"), ("pop", r"pop"), ("rock", r"rock"), ("blues", r"blues"), ("disco", r"disco"), ("electro", r"electro|house"), ("synthwave", r"synthwave|synth wave"),
+                ("chiptune", r"chiptune|8 ?bits?|jeu video"), ("lofi", r"lo ?fi"), ("folk", r"folk|acoustique"), ("country", r"country"), ("cinema", r"cinema|film|epique")]
 
 
-def _fold(s):
-    import unicodedata
-    return "".join(c for c in unicodedata.normalize("NFD", str(s).lower()) if unicodedata.category(c) != "Mn")
+def clean_reply_lyrics(text):
+    """Tire des paroles d'une réponse de Qwen : retire titre, mise en forme (**, ---, *), notes ; garde les noms de sections et les vers. Les mots ne sont pas changés."""
+    out = []
+    for line in str(text or "").replace("\r\n", "\n").split("\n"):
+        raw = line.strip()
+        if re.fullmatch(r"[-–—_=*#\s]{3,}", raw):
+            continue
+        plain = re.sub(r"^[#>\s]+", "", raw)
+        plain = re.sub(r"\*{1,3}|__", "", plain).rstrip()
+        low = _fold(plain).strip()
+        if re.match(r"^(?:titre|title|style|genre|note|remarque|astuce|si tu veux|n'hesite|voici)\b", low) or (raw.startswith("*") and raw.endswith("*") and low.startswith(("style", "genre"))):
+            continue
+        out.append(plain)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()[:MAX_LYRICS]
 
 
 def chat(ctx, cid, message):
-    """Reconnaissance déterministe : « compose-moi une chanson … » ouvre le studio avec le style rempli. Rien n'est lancé."""
+    """Commandes par le chat (voix ou texte) : « compose-moi une chanson … », « envoie le texte dans le Studio musique ». Ouvre le studio et REMPLIT les champs ;
+    rien n'est lancé tant que tu ne cliques pas sur Composer. « Écris-moi une chanson » (les paroles) reste pour Qwen."""
     text = re.sub(r"\s+", " ", str(message or "")).strip()
     folded = _fold(text)
-    if re.search(r"\b(?:separ\w*|extrai\w*|transcri\w*|couper|coupe)\b", folded):
+    if _CHAT_NOT.search(folded):
         return None
-    m = _CHAT_RE.search(folded)
-    if not m:
+    make, studio, send = _CHAT_MAKE.search(folded), _CHAT_STUDIO.search(folded), _CHAT_SEND.search(folded)
+    if not (make or (studio and send) or (studio and re.search(r"\b(?:ouvre|ouvrir|lance|lancer|va)\b", folded))):
         return None
-    rest = re.sub(r"^(?:\s*(?:de|d|sur|about|qui parle de|qui parle d)\b|\s*[:,-])+\s*", "", text[len(text) - len(m.group("rest")):] if m.group("rest") else "", flags=re.I).strip(" .!?")
-    fields = {"muStyle": rest[:MAX_STYLE]} if rest else {}
-    reply = ("D'accord, j'ouvre le Studio musique" + (" avec le style « " + rest[:80] + " »" if rest else "") +
-             ". Vérifie la durée et la qualité, puis clique sur « Composer » : je ne lance rien tout seul.")
+    fields, done = {}, []
+    if send and studio:
+        last = getattr(ctx, "last_reply", None)
+        lyrics = clean_reply_lyrics(last(cid) if callable(last) else "")
+        if len(lyrics) < 40:
+            return {"reply": "Je n'ai pas trouvé de paroles récentes dans cette conversation. Demande-moi d'abord « écris-moi une chanson sur … », puis dis « envoie le texte dans le Studio musique ».",
+                    "action": {"module": "studio_musique"}}
+        fields["muLyricsFr"] = lyrics
+        done.append("les paroles (" + str(len(lyrics)) + " caractères, mises en forme par le bouton d'aide)")
+    genre = next((gid for gid, pat in _GENRE_WORDS if re.search(r"\b(?:" + pat + r")\b", folded)), "")
+    if genre:
+        fields["muPreset"] = genre
+        done.append("le préréglage « " + genre + " »")
+    style = [m.strip(" ,.") for m in re.findall(r"(?:en (?:mode|style)|style|genre|ambiance)\s+([^.!?,]+)", text, flags=re.I)]
+    if not style and make:
+        rest = re.sub(r"^.*?\b(?:chanson|musique|morceau)\b", "", text, count=1, flags=re.I).strip(" .,:;!?")
+        rest = re.sub(r"^(?:de|d'|sur|qui parle (?:de|d')|about)\s*", "", rest, flags=re.I).strip()
+        style = [rest] if rest else []
+    style_fr = ", ".join(x for x in style if x and _fold(x) not in ("toujours",))[:MAX_STYLE]
+    if style_fr:
+        fields["muStyleFr"] = style_fr
+        done.append("la description du style")
+    reply = ("D'accord, j'ouvre le Studio musique" + (" et je remplis " + ", ".join(done) if done else "") +
+             ". Vérifie, puis clique sur « Composer » : je ne lance rien tout seul.")
     return {"reply": reply, "action": {"module": "studio_musique", "champs": fields}}
 
 
@@ -862,6 +929,10 @@ def body_html():
   <div class="mu-box">
    <h4>2. Les paroles <span class="tiny-note">— vide = morceau instrumental</span></h4>
    <div class="field"><label for="muLyricsFr">Tes paroles, comme tu les écris <span class="tiny-note">— avec Couplet 1, Refrain, Pont…</span></label><textarea id="muLyricsFr" rows="5" maxlength="4000" placeholder="Couplet 1&#10;…&#10;&#10;Refrain&#10;…"></textarea></div>
+   <div class="mu-row" style="margin-bottom:6px">
+    <div class="field"><label for="muVerseStyle">Manière de chanter : couplets</label><select id="muVerseStyle"></select></div>
+    <div class="field"><label for="muChorusStyle">Manière de chanter : refrains</label><select id="muChorusStyle"></select></div>
+   </div>
    <button class="iconbtn" id="muHelpLyrics" type="button">✨ Aider à écrire les paroles</button> <span class="tiny-note" id="muHelpLyricsMsg"></span>
    <div class="field" style="margin-top:8px"><label for="muLyrics">Paroles envoyées au moteur <span class="tiny-note">— balises anglaises [Verse 1] [Chorus]…, modifiables</span></label><textarea id="muLyrics" rows="6" maxlength="4000" placeholder="[Verse 1]&#10;…&#10;&#10;[Chorus]&#10;…"></textarea></div>
   </div>
@@ -939,7 +1010,9 @@ async function status(){const {d}=await api('/status');if(!d)return;
  $('muDuration').min=d.limits.min;$('muDuration').max=d.limits.max;$('muSavedDir').textContent='· 📂 '+d.saved_dir;qNote();durNote();
  const s=$('muStatus');if(d.installed){s.textContent='Moteur ACE-Step prêt. Chaque composition libère d’abord la carte graphique (Jarvis décharge Qwen), puis la recharge ensuite.'}else{s.textContent='Moteur de musique non installé : double-clique sur Installer_Studio_musique.bat (il annonce le poids avant de télécharger).'}
  $('muGenerate').disabled=!d.installed||d.busy}
-async function loadPresets(){if(genres.length)return;const {d}=await api('/presets');if(!d)return;genres=d.genres;const sel=$('muPreset');sel.replaceChildren();sel.add(new Option('— choisir un genre —',''));
+const SING=[['','(aucune)'],['raspy vocal','rauque (raspy vocal)'],['aggressive','agressive (aggressive)'],['powerful','puissante (powerful)'],['anthemic','hymne (anthemic)'],['whispered','murmurée (whispered)'],['spoken word','parlée / rap (spoken word)'],['falsetto','voix de tête (falsetto)'],['soft','douce (soft)']];
+function fillSing(){['muVerseStyle','muChorusStyle'].forEach(id=>{const sel=$(id);if(sel.options.length)return;SING.forEach(([v,l])=>sel.add(new Option(l,v)))})}
+async function loadPresets(){fillSing();if(genres.length)return;const {d}=await api('/presets');if(!d)return;genres=d.genres;const sel=$('muPreset');sel.replaceChildren();sel.add(new Option('— choisir un genre —',''));
  genres.forEach(g=>sel.add(new Option(g.label+(g.confirme?'':' (à confirmer)'),g.id)))}
 function lock(on){$('muGenerate').disabled=on;$('muCancel').classList.toggle('hidden',!on)}
 async function showResult(job){blobUrls.forEach(u=>URL.revokeObjectURL(u));blobUrls=[];const box=$('muResult');box.replaceChildren();
@@ -958,7 +1031,10 @@ async function loadSaved(){const {d}=await api('/saved');if(!d)return;savedUrls.
  for(const it of d.saved){const card=document.createElement('div');card.className='mu-card';const t=document.createElement('div');t.className='tiny-note';t.textContent=it.name+' · '+it.mb+' Mo';const au=document.createElement('audio');au.controls=true;const rb=document.createElement('button');rb.type='button';rb.className='iconbtn';rb.textContent='✏ Renommer';rb.style.marginTop='6px';
   rb.addEventListener('click',()=>{const inp=document.createElement('input');inp.type='text';inp.maxLength=80;inp.value=it.name.replace(/\.mp3$/i,'');inp.style.cssText='width:100%;margin-top:6px';const ok=document.createElement('button');ok.type='button';ok.className='iconbtn';ok.textContent='OK';ok.style.marginTop='6px';const msg=document.createElement('span');msg.className='tiny-note';rb.replaceWith(inp);inp.after(ok);ok.after(msg);inp.focus();inp.select();
    const go=async()=>{const {r,d}=await postJson('/rename',{old:it.name,new:inp.value});if(r.ok){loadSaved()}else{msg.textContent=' '+((d&&d.error)||'Renommage impossible.')}};ok.addEventListener('click',go);inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()})});
-  card.append(t,au,rb);box.append(card);
+  const db=document.createElement('button');db.type='button';db.className='iconbtn';db.textContent='🗑 Supprimer';db.style.cssText='margin-top:6px;margin-left:6px';
+  db.addEventListener('click',()=>{const q=document.createElement('span');q.className='tiny-note mu-warn';q.textContent=' Supprimer ce morceau (déplacé dans la corbeille) ? ';const yes=document.createElement('button');yes.type='button';yes.className='iconbtn';yes.textContent='Oui';const no=document.createElement('button');no.type='button';no.className='iconbtn';no.textContent='Non';no.style.marginLeft='4px';db.replaceWith(q);q.after(yes);yes.after(no);
+   no.addEventListener('click',()=>{q.replaceWith(db);yes.remove();no.remove()});yes.addEventListener('click',async()=>{yes.disabled=true;const {r,d}=await postJson('/delete',{name:it.name});if(r.ok){loadSaved()}else{q.textContent=' '+((d&&d.error)||'Suppression impossible.')+' ';yes.remove()}})});
+  card.append(t,au,rb,db);box.append(card);
   try{const r=await fetch(B+'/savedfile?name='+encodeURIComponent(it.name));if(!r.ok)throw new Error();const u=URL.createObjectURL(await r.blob());savedUrls.push(u);au.src=u}catch(e){t.textContent=it.name+' (illisible)'}}}
 async function poll(){if(!currentJob)return;const {d}=await api('/job?id='+encodeURIComponent(currentJob));if(!d){timer=setTimeout(poll,2500);return}
  if(d.state==='queued'||d.state==='running'){setProgress((d.progress||'En cours')+' · '+fmtTime(d.elapsed_s));timer=setTimeout(poll,2000);return}
@@ -967,19 +1043,22 @@ async function poll(){if(!currentJob)return;const {d}=await api('/job?id='+encod
  loadHistory()}
 $('muQuality').addEventListener('change',qNote);
 $('muDuration').addEventListener('input',durNote);$('muLyrics').addEventListener('input',durNote);
-$('muPreset').addEventListener('change',()=>{const g=genres.find(x=>x.id===$('muPreset').value);$('muPresetNote').textContent='';if(!g)return;$('muStyle').value=g.style;
+$('muPreset').addEventListener('change',()=>{const g=genres.find(x=>x.id===$('muPreset').value);$('muPresetNote').textContent='';if(!g)return;$('muStyle').value=g.style;$('muVerseStyle').value=g.verse||'';$('muChorusStyle').value=g.chorus||'';
  $('muPresetNote').textContent=(g.confirme?'Réglage testé et validé.':'Réglage à confirmer : dis-moi s\'il te convient.')+(g.conseil?' '+g.conseil:'')});
 $('muHelpStyle').addEventListener('click',async()=>{const msg=$('muHelpStyleMsg');msg.textContent='Qwen traduit…';const b=$('muHelpStyle');b.disabled=true;
  const {r,d}=await postJson('/help_style',{text:$('muStyleFr').value});b.disabled=false;
  if(r.ok&&d&&d.style){$('muStyle').value=d.style;msg.textContent='✓ Mots-clés ajoutés dans « Style envoyé au moteur » : relis-les et corrige si besoin.'}else{msg.textContent=(d&&d.error)||'Aide indisponible.'}});
-$('muHelpLyrics').addEventListener('click',async()=>{const msg=$('muHelpLyricsMsg');const {r,d}=await postJson('/help_lyrics',{text:$('muLyricsFr').value});
+$('muHelpLyrics').addEventListener('click',async()=>{const msg=$('muHelpLyricsMsg');const {r,d}=await postJson('/help_lyrics',{text:$('muLyricsFr').value,verse:$('muVerseStyle').value,chorus:$('muChorusStyle').value});
  if(r.ok&&d){$('muLyrics').value=d.lyrics;durNote();msg.textContent=d.changes.length?('✓ '+d.changes.length+' balise(s) mises en anglais. '+(d.notes||[]).join(' ')):((d.notes||[]).join(' ')||'Rien à changer.')}else{msg.textContent=(d&&d.error)||'Aide indisponible.'}});
 $('muGenerate').addEventListener('click',async()=>{setProgress('');const {r,d}=await postJson('/generate',{style:$('muStyle').value,artist:$('muArtist').value,lyrics:$('muLyrics').value,quality:$('muQuality').value,duration:$('muDuration').value,language:$('muLang').value,seed:$('muSeed').value,rewrite:$('muRewrite').checked});
  if(!r.ok){setProgress((d&&d.error)||'Demande refusée.',true);return}currentJob=d.id;lock(true);setProgress('En attente…');clearTimeout(timer);poll()});
 $('muCancel').addEventListener('click',async()=>{if(currentJob)await postJson('/cancel',{id:currentJob})});
 $('muLogBtn').addEventListener('click',async()=>{const {d}=await api('/aide');$('muLog').textContent=d&&d.lines&&d.lines.length?d.lines.join('\n'):'Journal vide pour le moment.'});
 async function onOpen(){await loadPresets();await status();await loadHistory();await loadSaved()}
-function onAction(a){onOpen();const f=(a&&a.champs)||{};if(f.muStyle)$('muStyle').value=f.muStyle}
+async function onAction(a){await onOpen();const f=(a&&a.champs)||{};
+ if(f.muPreset){const sel=$('muPreset');if([...sel.options].some(o=>o.value===f.muPreset)){sel.value=f.muPreset;sel.dispatchEvent(new Event('change'))}}
+ if(f.muStyle)$('muStyle').value=f.muStyle;if(f.muStyleFr)$('muStyleFr').value=f.muStyleFr;
+ if(f.muLyricsFr){$('muLyricsFr').value=f.muLyricsFr;$('muHelpLyrics').click()}}
 window.JarvisModules=window.JarvisModules||{};window.JarvisModules.studio_musique={onOpen:onOpen,onAction:onAction};
 })();
 """
@@ -1000,7 +1079,8 @@ def self_test():
     assert "mémoire" in explain_error("CUDA error: out of memory") and "Installer_Studio_musique" in explain_error("No module named torch") and "non reconnue" in explain_error("???")
     assert _audio_path("../x", "musique_a_1.mp3") is None and _audio_path("20260101_000000_abcdef", "../../x.mp3") is None
     r = chat(None, "t", "compose-moi une chanson douce sur la mer")
-    assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "mer" in r["action"]["champs"]["muStyle"] and "je ne lance rien" in r["reply"], r
+    assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "mer" in r["action"]["champs"]["muStyleFr"] and "je ne lance rien" in r["reply"], r
+    assert chat(None, "t", "écris-moi une chanson sur la mer") is None
     assert chat(None, "t", "sépare la voix de cette chanson") is None and chat(None, "t", "bonjour") is None
     assert "introuvable" in explain_error("Error no file named model.safetensors found in directory x") and callable(jobs) and jobs() == []
     assert restructure_lyrics("Couplet 1\nla la\nRefrain\nho ho")["lyrics"] == "[Verse 1]\nla la\n\n[Chorus]\nho ho"
