@@ -24,7 +24,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-MODULE = {"id": "assistant_windows", "name": "Assistant Windows", "icon": "🪟", "version": "0.9.0",
+MODULE = {"id": "assistant_windows", "name": "Assistant Windows", "icon": "🪟", "version": "0.9.1",
           "title": "🪟 Assistant Windows"}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"composants": [],
@@ -2050,24 +2050,34 @@ def hardware_probe():
     """Données brutes du matériel. Chaque partie peut manquer : on ne devine jamais."""
     if _HW_HOOK[0] is not None:
         return _HW_HOOK[0]()
+    d = "if($_.%s){$_.%s.ToString('yyyy-MM-dd')}"
     info = {"disks": _as_list(_ps_json("Get-PhysicalDisk | Select-Object DeviceId,FriendlyName,Model,Manufacturer,MediaType,BusType,Size,HealthStatus,OperationalStatus,SerialNumber | ConvertTo-Json -Compress")),
             "parts": _as_list(_ps_json("Get-Partition | Where-Object {$_.DriveLetter} | Select-Object DiskNumber,DriveLetter | ConvertTo-Json -Compress")),
-            "gpus": [], "cpu": None, "ram": None}
+            "gpus": [], "cpu": None, "ram": None, "ram_modules": [], "board": None, "bios": None, "os": None}
+    vids = _as_list(_ps_json("Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,@{n='DriverDate';e={" + d % ("DriverDate", "DriverDate") + "}} | ConvertTo-Json -Compress"))
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), encoding="utf-8", errors="replace")
         for line in (out.stdout or "").strip().splitlines():
             parts = [x.strip() for x in line.split(",")]
             if len(parts) >= 3 and parts[0]:
-                info["gpus"].append({"name": parts[0], "mo": int(float(parts[1])) if parts[1].replace(".", "", 1).isdigit() else None, "driver": parts[2]})
+                date = next((v.get("DriverDate") for v in vids if parts[0].lower() in str(v.get("Name") or "").lower()), None)
+                info["gpus"].append({"name": parts[0], "mo": int(float(parts[1])) if parts[1].replace(".", "", 1).isdigit() else None, "driver": parts[2], "date": date})
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     if not info["gpus"]:
-        info["gpus"] = [{"name": g.get("Name"), "mo": None, "driver": g.get("DriverVersion")} for g in _as_list(_ps_json("Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | ConvertTo-Json -Compress")) if g.get("Name")]
-    cpu = _as_list(_ps_json("Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json -Compress"))
+        info["gpus"] = [{"name": g.get("Name"), "mo": None, "driver": g.get("DriverVersion"), "date": g.get("DriverDate")} for g in vids if g.get("Name")]
+    cpu = _as_list(_ps_json("Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | ConvertTo-Json -Compress"))
     info["cpu"] = cpu[0] if cpu else None
     ram = _as_list(_ps_json("Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory | ConvertTo-Json -Compress"))
     info["ram"] = ram[0] if ram else None
+    info["ram_modules"] = _as_list(_ps_json("Get-CimInstance Win32_PhysicalMemory | Select-Object Capacity,Manufacturer,PartNumber,Speed,ConfiguredClockSpeed,DeviceLocator,BankLabel | ConvertTo-Json -Compress"))
+    board = _as_list(_ps_json("Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer,Product,Version | ConvertTo-Json -Compress"))
+    info["board"] = board[0] if board else None
+    bios = _as_list(_ps_json("Get-CimInstance Win32_BIOS | Select-Object Manufacturer,SMBIOSBIOSVersion,@{n='Date';e={" + d % ("ReleaseDate", "ReleaseDate") + "}} | ConvertTo-Json -Compress"))
+    info["bios"] = bios[0] if bios else None
+    osv = _as_list(_ps_json("Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture | ConvertTo-Json -Compress"))
+    info["os"] = osv[0] if osv else None
     return info
 
 
@@ -2085,6 +2095,20 @@ def _gb(n):
     return n / 1e9
 
 
+def _gio(n):
+    """Octets -> Go « informatiques » (1 Go = 1024³ octets) : 34 359 738 368 octets = 32 Go, comme sur la boîte des barrettes."""
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return None
+    return n / 2 ** 30 if n > 0 else None
+
+
+def _clean(x, none="non disponible"):
+    t = re.sub(r"\s+", " ", str(x or "")).strip()
+    return none if (not t or t.lower() in ("none", "unknown", "to be filled by o.e.m.", "default string", "system product name", "not specified")) else t
+
+
 def _disk_kind(d):
     bus = str(d.get("BusType") or "").strip()
     media = str(d.get("MediaType") or "").strip()
@@ -2098,7 +2122,7 @@ def _disk_kind(d):
 
 
 def hardware_report(info=None):
-    """Rapport en français. Les disques physiques d'abord (marque et modèle exacts, type, capacité, santé, lettres), numéro de série masqué."""
+    """Rapport en français : un TITRE EN GRAS seul sur sa ligne par composant, les détails dessous. Numéro de série des disques masqué ; ce qui manque = « non disponible »."""
     info = info if info is not None else hardware_probe()
     disks = sorted(_as_list(info.get("disks")), key=lambda d: (str(d.get("DeviceId") or "")).zfill(4))
     letters = {}
@@ -2109,7 +2133,7 @@ def hardware_report(info=None):
             continue
     lines = ["Diagnostic du matériel (lecture seule, rien n'est modifié)", ""]
     if disks:
-        lines.append("Disques physiques (%d) :" % len(disks))
+        lines.append("**Disques physiques (%d)**" % len(disks))
         for d in disks:
             try:
                 num = int(d.get("DeviceId"))
@@ -2131,20 +2155,54 @@ def hardware_report(info=None):
             lines.append("⚠ Un disque signale un problème : sauvegarde tes fichiers importants.")
         lines.append("L'usure détaillée d'un SSD (SMART) n'est pas lue ici : Windows ne la donne pas toujours sans droits administrateur.")
     else:
-        lines.append("Disques physiques : non disponible (Windows n'a pas répondu à l'interrogation). Je n'invente rien.")
-    lines.append("")
+        lines += ["**Disques physiques**", "• non disponible (Windows n'a pas répondu à l'interrogation). Je n'invente rien."]
+    lines += ["", "**Carte graphique**"]
     gpus = _as_list(info.get("gpus"))
     if gpus:
         for g in gpus:
-            mem = (" — %.1f Go de mémoire" % (g["mo"] / 1024)) if g.get("mo") else ""
-            lines.append("Carte graphique : %s%s%s" % (g.get("name"), mem, (" — pilote " + str(g.get("driver"))) if g.get("driver") else ""))
+            mem = (" — %.0f Go de mémoire" % round(g["mo"] / 1024)) if g.get("mo") else ""
+            drv = (" — pilote " + str(g.get("driver")) + ((" (du " + str(g.get("date")) + ")") if g.get("date") else "")) if g.get("driver") else ""
+            lines.append("• %s%s%s" % (_clean(g.get("name")), mem, drv))
     else:
-        lines.append("Carte graphique : non disponible.")
+        lines.append("• non disponible")
     cpu = info.get("cpu") or {}
-    lines.append("Processeur : " + (re.sub(r"\s+", " ", str(cpu.get("Name"))).strip() + (" — %s cœurs, %s threads" % (cpu.get("NumberOfCores"), cpu.get("NumberOfLogicalProcessors")) if cpu.get("NumberOfCores") else "")
-                                   if cpu.get("Name") else "non disponible"))
-    ram = _gb((info.get("ram") or {}).get("TotalPhysicalMemory"))
-    lines.append("Mémoire vive : " + (("%.0f Go" % round(ram)) if ram else "non disponible"))
+    lines += ["", "**Processeur**"]
+    if cpu.get("Name"):
+        extra = (" — %s cœurs, %s threads" % (cpu.get("NumberOfCores"), cpu.get("NumberOfLogicalProcessors"))) if cpu.get("NumberOfCores") else ""
+        try:
+            extra += " — %.1f GHz" % (float(cpu.get("MaxClockSpeed")) / 1000) if cpu.get("MaxClockSpeed") else ""
+        except (TypeError, ValueError):
+            pass
+        lines.append("• " + _clean(cpu.get("Name")) + extra)
+    else:
+        lines.append("• non disponible")
+    mods = _as_list(info.get("ram_modules"))
+    total = _gio((info.get("ram") or {}).get("TotalPhysicalMemory"))
+    if total is None and mods:
+        total = sum(filter(None, (_gio(m.get("Capacity")) for m in mods))) or None
+    lines += ["", "**Mémoire vive**", "• Total : " + (("%d Go" % round(total)) if total else "non disponible")]
+    for k, m in enumerate(mods, 1):
+        cap = _gio(m.get("Capacity"))
+        speed = m.get("ConfiguredClockSpeed") or m.get("Speed")
+        lines.append("• Barrette %d : %s — %s %s — %s — emplacement %s" % (
+            k, ("%d Go" % round(cap)) if cap else "capacité non disponible", _clean(m.get("Manufacturer"), "fabricant non disponible"), _clean(m.get("PartNumber"), "référence non disponible"),
+            ("%s MT/s" % speed) if speed else "vitesse non disponible", _clean(m.get("DeviceLocator") or m.get("BankLabel"), "non disponible")))
+    if not mods:
+        lines.append("• Le détail des barrettes n'est pas disponible.")
+    board, bios = info.get("board") or {}, info.get("bios") or {}
+    lines += ["", "**Carte mère**"]
+    if board.get("Product") or board.get("Manufacturer"):
+        lines.append("• " + _clean(board.get("Manufacturer"), "fabricant non disponible") + " " + _clean(board.get("Product"), "modèle non disponible"))
+    else:
+        lines.append("• non disponible")
+    if bios.get("SMBIOSBIOSVersion"):
+        lines.append("• BIOS : version %s%s" % (_clean(bios.get("SMBIOSBIOSVersion")), (" du " + str(bios.get("Date"))) if bios.get("Date") else ""))
+    osv = info.get("os") or {}
+    lines += ["", "**Windows**"]
+    if osv.get("Caption"):
+        lines.append("• %s — version %s, build %s%s" % (_clean(osv.get("Caption")), _clean(osv.get("Version")), _clean(osv.get("BuildNumber")), (" — " + str(osv.get("OSArchitecture"))) if osv.get("OSArchitecture") else ""))
+    else:
+        lines.append("• non disponible")
     return "\n".join(lines)
 
 
