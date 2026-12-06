@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -14131,7 +14131,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16845,7 +16845,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16980,7 +16980,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.86.2"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.86.3"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23751,7 +23751,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -25419,7 +25419,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
 
 
 # =====================================================================================================================================
@@ -25884,7 +25884,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.86.2")
+        self.assertEqual(J.VERSION, "8.86.3")
 
 
 class V08800PageLicence(unittest.TestCase):
@@ -26310,3 +26310,58 @@ class V0883Pilotage(unittest.TestCase):
         for need in ("jarvis_rapport_diagnostic.txt", "jarvis_erreurs.jsonl", "jarvis_installation.log", "cmp", "sauvegard", "jamais devinée", "Ne jamais lire les conversations".lower()):
             self.assertIn(need.lower(), txt.lower(), need)
         self.assertNotIn("Alex", txt); self.assertNotIn("Kevin", txt); self.assertNotRegex(txt, r"[A-Z]:\\")
+
+
+class V0863MaterielDisques(unittest.TestCase):
+    """Diagnostic du matériel (Assistant Windows 0.9.0) : fausses réponses Windows, vrai circuit du chat."""
+    RAW = {"disks": [{"DeviceId": "1", "FriendlyName": "Samsung SSD 990 PRO 2TB", "Manufacturer": "", "MediaType": "SSD", "BusType": "NVMe", "Size": 2000398934016, "HealthStatus": "Healthy", "SerialNumber": "S7KHNJ0X123456A"},
+                      {"DeviceId": "0", "FriendlyName": "WDC WD40EZRZ-00GXCB0", "Manufacturer": "ATA", "MediaType": "HDD", "BusType": "SATA", "Size": 4000787030016, "HealthStatus": "Warning", "SerialNumber": "WD-WCC7K1234567"}],
+           "parts": [{"DiskNumber": 1, "DriveLetter": "C"}, {"DiskNumber": 0, "DriveLetter": "J"}],
+           "gpus": [{"name": "NVIDIA GeForce RTX 3080 Ti", "mo": 12288, "driver": "560.94"}], "cpu": {"Name": "AMD Ryzen 9 5900X", "NumberOfCores": 12, "NumberOfLogicalProcessors": 24},
+           "ram": {"TotalPhysicalMemory": 34281000000}}
+
+    def setUp(self):
+        import tempfile, pathlib
+        self.mods = pathlib.Path(tempfile.mkdtemp())
+        copy_isolated(os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules", "assistant_windows.py"), self.mods / "assistant_windows.py")
+        self.saved_mod = J.MODULES_DIR; J.MODULES_DIR = self.mods; J._MODULES.clear(); J.modules_load_all()
+        self.A = J._MODULES["assistant_windows"]["mod"]; self.A._BASE[0] = str(self.mods / "data")
+        self.A._HW_HOOK[0] = lambda: self.RAW
+
+    def tearDown(self):
+        self.A._HW_HOOK[0] = None; J.MODULES_DIR = self.saved_mod; J._MODULES.clear()
+
+    def test_01_rapport_disques_physiques_serie_masquee(self):
+        r = self.A.hardware_report()
+        self.assertIn("Disques physiques (2)", r)
+        self.assertIn("Disque 0 : WDC WD40EZRZ-00GXCB0", r); self.assertIn("disque dur (HDD)", r); self.assertIn("Disque 1 : Samsung SSD 990 PRO 2TB — SSD NVMe, 2000 Go", r)
+        self.assertIn("lecteurs : C:", r); self.assertIn("lecteurs : J:", r); self.assertIn("AVERTISSEMENT", r); self.assertIn("sauvegarde tes fichiers", r)
+        for serial in ("S7KHNJ0X123456A", "WD-WCC7K1234567", "S7KHNJ0X", "WCC7K12"):
+            self.assertNotIn(serial, r, "le numéro de série n'apparaît jamais en entier")
+        self.assertIn("masqué (…456A)", r); self.assertIn("RTX 3080 Ti — 12.0 Go", r); self.assertIn("Ryzen 9 5900X — 12 cœurs", r); self.assertIn("34 Go", r)
+        self.assertNotIn("ATA WDC", r)                                                       # « ATA » est un bus, pas une marque
+
+    def test_02_informations_absentes_jamais_inventees(self):
+        r = self.A.hardware_report({"disks": [], "parts": [], "gpus": [], "cpu": None, "ram": None})
+        self.assertIn("Disques physiques : non disponible", r); self.assertIn("Carte graphique : non disponible", r); self.assertIn("Processeur : non disponible", r); self.assertIn("Mémoire vive : non disponible", r)
+        r = self.A.hardware_report({"disks": [{"DeviceId": "2", "FriendlyName": "Disque X", "HealthStatus": "", "SerialNumber": ""}]})
+        self.assertIn("capacité non disponible", r); self.assertIn("santé : non disponible", r); self.assertIn("n° de série non disponible", r); self.assertIn("aucune lettre", r)
+        self.assertEqual(self.A._mask_serial("AB12"), "masqué"); self.assertEqual(self.A._mask_serial(None), "non disponible")
+
+    def test_03_phrases_et_circuit_du_chat(self):
+        w = self.A.wants_hardware
+        for q in ("fais un diagnostic du matériel", "quels disques durs physiques j'ai dans le PC ?", "donne-moi les références de mes SSD", "liste les composants de mon PC", "détecte tous les disques physiques"):
+            self.assertTrue(w(self.A._cn(q)), q)
+        for q in ("cherche les fichiers sur le disque dur", "rapport de diagnostic", "nettoie mon disque dur", "bonjour", "trouve les doublons sur le SSD", "qu'est-ce qui est installé ?", "liste les fichiers du disque dur", "montre les doublons sur le SSD", "affiche les dossiers temporaires du disque dur"):
+            self.assertFalse(w(self.A._cn(q)), q)
+        out = J._v810_handle(1, "Fais un diagnostic du matériel", [], pause=lambda s: None)
+        text = out if isinstance(out, str) else out.get("reply", "")
+        self.assertIn("Disques physiques (2)", text); self.assertNotIn("S7KHNJ0X123456A", text)
+        out = J._v810_handle(1, "quels disques durs physiques j'ai dans mon PC", [], pause=lambda s: None)
+        self.assertIn("Samsung SSD 990 PRO", out if isinstance(out, str) else out.get("reply", ""))
+
+    def test_04_panne_windows_sans_blocage(self):
+        def boom(): raise RuntimeError("x")
+        self.A._HW_HOOK[0] = boom
+        r = self.A.chat(None, 1, "fais un diagnostic du matériel")
+        self.assertIn("pas pu lire le matériel", r); self.assertEqual(self.A.MODULE["version"], "0.9.0")

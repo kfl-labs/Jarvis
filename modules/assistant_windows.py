@@ -24,7 +24,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-MODULE = {"id": "assistant_windows", "name": "Assistant Windows", "icon": "🪟", "version": "0.8.1",
+MODULE = {"id": "assistant_windows", "name": "Assistant Windows", "icon": "🪟", "version": "0.9.0",
           "title": "🪟 Assistant Windows"}
 # V8.80 — règle fondamentale 11 (licence commerciale) : ce que ce module utilise et ce que la licence en autorise. Cette déclaration est lue par le cœur de Jarvis (jarvis_chat.py, « RÈGLE FONDAMENTALE 11 ») : badge à côté du titre, case, chat, /api/licences.
 MODULE["licence"] = {"composants": [],
@@ -2024,6 +2024,140 @@ def wants_delete_early(n):
     return bool(re.search(r"\b(supprime|supprimer|efface|effacer|enleve|enlever|retire|retirer|elimine|debarrasse)\b", n))
 
 
+# ------------------------------------------------------------------------------------------------ V0.9.0 : diagnostic du matériel (lecture seule)
+_HW_HOOK = [None]               # tests : fonction () -> dict brut {"disks": [...], "parts": [...], "gpus": [...], "cpu": ..., "ram": ...}
+
+
+def _ps_json(command, timeout=25):
+    """Exécute une commande PowerShell en LECTURE SEULE (Get-*) et renvoie son JSON, ou None. Sans fenêtre, sans droits administrateur."""
+    if os.name != "nt":
+        return None
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command], capture_output=True, text=True, timeout=timeout, creationflags=flags,
+                             encoding="utf-8", errors="replace")
+        text = (out.stdout or "").strip()
+        return json.loads(text) if text else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _as_list(x):
+    return x if isinstance(x, list) else ([x] if isinstance(x, dict) else [])
+
+
+def hardware_probe():
+    """Données brutes du matériel. Chaque partie peut manquer : on ne devine jamais."""
+    if _HW_HOOK[0] is not None:
+        return _HW_HOOK[0]()
+    info = {"disks": _as_list(_ps_json("Get-PhysicalDisk | Select-Object DeviceId,FriendlyName,Model,Manufacturer,MediaType,BusType,Size,HealthStatus,OperationalStatus,SerialNumber | ConvertTo-Json -Compress")),
+            "parts": _as_list(_ps_json("Get-Partition | Where-Object {$_.DriveLetter} | Select-Object DiskNumber,DriveLetter | ConvertTo-Json -Compress")),
+            "gpus": [], "cpu": None, "ram": None}
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), encoding="utf-8", errors="replace")
+        for line in (out.stdout or "").strip().splitlines():
+            parts = [x.strip() for x in line.split(",")]
+            if len(parts) >= 3 and parts[0]:
+                info["gpus"].append({"name": parts[0], "mo": int(float(parts[1])) if parts[1].replace(".", "", 1).isdigit() else None, "driver": parts[2]})
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    if not info["gpus"]:
+        info["gpus"] = [{"name": g.get("Name"), "mo": None, "driver": g.get("DriverVersion")} for g in _as_list(_ps_json("Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | ConvertTo-Json -Compress")) if g.get("Name")]
+    cpu = _as_list(_ps_json("Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json -Compress"))
+    info["cpu"] = cpu[0] if cpu else None
+    ram = _as_list(_ps_json("Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory | ConvertTo-Json -Compress"))
+    info["ram"] = ram[0] if ram else None
+    return info
+
+
+def _mask_serial(serial):
+    """Le numéro de série est personnel : jamais en entier, seulement les 4 derniers caractères."""
+    s = re.sub(r"[^A-Za-z0-9]", "", str(serial or ""))
+    return ("masqué (…" + s[-4:] + ")") if len(s) > 4 else ("masqué" if s else "non disponible")
+
+
+def _gb(n):
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return None
+    return n / 1e9
+
+
+def _disk_kind(d):
+    bus = str(d.get("BusType") or "").strip()
+    media = str(d.get("MediaType") or "").strip()
+    if bus.lower() == "nvme":
+        return "SSD NVMe"
+    if media.upper() == "SSD":
+        return "SSD" + (" " + bus if bus and bus.lower() not in ("unknown", "raid") else "")
+    if media.upper() == "HDD":
+        return "disque dur (HDD)"
+    return (media if media and media.lower() != "unspecified" else "type non précisé") + ((" " + bus) if bus and bus.lower() != "unknown" else "")
+
+
+def hardware_report(info=None):
+    """Rapport en français. Les disques physiques d'abord (marque et modèle exacts, type, capacité, santé, lettres), numéro de série masqué."""
+    info = info if info is not None else hardware_probe()
+    disks = sorted(_as_list(info.get("disks")), key=lambda d: (str(d.get("DeviceId") or "")).zfill(4))
+    letters = {}
+    for p in _as_list(info.get("parts")):
+        try:
+            letters.setdefault(int(p.get("DiskNumber")), []).append(str(p.get("DriveLetter")).upper() + ":")
+        except (TypeError, ValueError):
+            continue
+    lines = ["Diagnostic du matériel (lecture seule, rien n'est modifié)", ""]
+    if disks:
+        lines.append("Disques physiques (%d) :" % len(disks))
+        for d in disks:
+            try:
+                num = int(d.get("DeviceId"))
+            except (TypeError, ValueError):
+                num = None
+            name = re.sub(r"\s+", " ", str(d.get("FriendlyName") or d.get("Model") or "modèle inconnu")).strip()
+            maker = str(d.get("Manufacturer") or "").strip()
+            if maker and maker.lower() not in name.lower() and maker.lower() not in ("(standard disk drives)", "unknown", "ata", "scsi", "nvme", "sata", "usb"):
+                name = maker + " " + name
+            size = _gb(d.get("Size"))
+            health = str(d.get("HealthStatus") or "").strip()
+            hmap = {"healthy": "bon (annoncé par Windows)", "warning": "AVERTISSEMENT (annoncé par Windows)", "unhealthy": "MAUVAIS (annoncé par Windows)"}
+            lines.append("• Disque %s : %s — %s, %s — santé : %s — n° de série %s — lecteurs : %s" % (
+                num if num is not None else "?", name, _disk_kind(d), ("%.0f Go" % size) if size else "capacité non disponible",
+                hmap.get(health.lower(), health or "non disponible"), _mask_serial(d.get("SerialNumber")),
+                ", ".join(sorted(letters.get(num, []))) or "aucune lettre"))
+        bad = [d for d in disks if str(d.get("HealthStatus") or "").lower() in ("warning", "unhealthy")]
+        if bad:
+            lines.append("⚠ Un disque signale un problème : sauvegarde tes fichiers importants.")
+        lines.append("L'usure détaillée d'un SSD (SMART) n'est pas lue ici : Windows ne la donne pas toujours sans droits administrateur.")
+    else:
+        lines.append("Disques physiques : non disponible (Windows n'a pas répondu à l'interrogation). Je n'invente rien.")
+    lines.append("")
+    gpus = _as_list(info.get("gpus"))
+    if gpus:
+        for g in gpus:
+            mem = (" — %.1f Go de mémoire" % (g["mo"] / 1024)) if g.get("mo") else ""
+            lines.append("Carte graphique : %s%s%s" % (g.get("name"), mem, (" — pilote " + str(g.get("driver"))) if g.get("driver") else ""))
+    else:
+        lines.append("Carte graphique : non disponible.")
+    cpu = info.get("cpu") or {}
+    lines.append("Processeur : " + (re.sub(r"\s+", " ", str(cpu.get("Name"))).strip() + (" — %s cœurs, %s threads" % (cpu.get("NumberOfCores"), cpu.get("NumberOfLogicalProcessors")) if cpu.get("NumberOfCores") else "")
+                                   if cpu.get("Name") else "non disponible"))
+    ram = _gb((info.get("ram") or {}).get("TotalPhysicalMemory"))
+    lines.append("Mémoire vive : " + (("%.0f Go" % round(ram)) if ram else "non disponible"))
+    return "\n".join(lines)
+
+
+_R_HW = re.compile(r"\b(?:materiel|hardware|configuration materielle|composants?)\b")
+_R_HW_DISK = re.compile(r"\b(?:disques? (?:durs?|physiques?)|ssd|nvme|hdd)\b")
+_R_HW_ASK = re.compile(r"\b(?:diagnostic|diagnostique|diagnostiquer|detecte|detecter|liste|lister|quels?|quelles?|combien|references?|modeles?|infos?|informations?|rapport|etat|montre|montrer|affiche|afficher)\b")
+_R_HW_NOT = re.compile(r"\b(?:fichiers?|dossiers?|cherche|chercher|trouve|trouver|supprime|supprimer|nettoie|nettoyer|nettoyage|temporaires?|doublons?|rapport de diagnostic|installe|installation|installations)\b")
+
+
+def wants_hardware(n):
+    return bool(_R_HW_ASK.search(n) and (_R_HW.search(n) or _R_HW_DISK.search(n)) and not _R_HW_NOT.search(n))
+
+
 def chat(ctx, cid, message):
     """Commandes par le chat. Renvoie la réponse, ou None si le message ne concerne pas ce module."""
     n = _cn(message)
@@ -2050,6 +2184,14 @@ def chat(ctx, cid, message):
             f"Suppression en cours ({_CJOB['fait']}/{_CJOB['total']}). Redis « où en est le nettoyage » dans un instant."
     if pend and time.monotonic() - pend["t"] > CHAT_CONFIRM_SECONDS:
         _CHAT.pop(cid, None)
+    # ---- V0.9.0 : diagnostic du matériel (disques physiques, carte graphique, processeur, mémoire)
+    if wants_hardware(n):
+        try:
+            report = hardware_report()
+        except Exception as exc:                                     # noqa: BLE001 — une panne ne doit jamais bloquer le chat
+            return "Je n'ai pas pu lire le matériel (" + type(exc).__name__ + "). Rien n'a été modifié."
+        log_action("commande_chat", "diagnostic du matériel", "lecture seule", "ok")
+        return report
     # ---- aide et pointeur
     if "assistant windows" in n and re.search(r"\b(aide|commandes?|sais tu|peux tu|que peux|que sais|comment)\b", n):
         return ("Avec l'Assistant Windows, tu peux me dire par exemple :\n"
