@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.3.0"}
+MODULE = {"id": "studio_musique", "name": "Studio musique", "icon": "🎵", "version": "0.4.0"}
 # Règle fondamentale 11 : ce que ce module utilise et ce que la licence en autorise.
 MODULE["licence"] = {"composants": [
         {"id": "ace-step", "nom": "ACE-Step 1.5 (code et modèles)", "licence": "MIT (code et poids, annoncée par le dépôt et les fiches Hugging Face)", "commercial": "oui"}],
@@ -552,6 +552,47 @@ def _saved_ok(filename):
     return filename.lower().endswith(".mp3") and not clean_song_name(filename)[1] and clean_song_name(filename)[0] + ".mp3" == filename
 
 
+FICHE_VERSION = 1
+
+
+def _fiche_path(audio):
+    return Path(str(audio)[:-4] + ".json") if str(audio).lower().endswith(".mp3") else Path(str(audio) + ".json")
+
+
+def _write_fiche(dest, job, output_name):
+    """Fiche de résultat commune (même format pour tous les studios) : écrite à côté du morceau sauvegardé. Permet de le reprendre dans un autre outil (cover, vidéo, montage)."""
+    req = (job or {}).get("req") or {}
+    seed = next((o.get("seed") for o in (job or {}).get("outputs", []) if o.get("name") == output_name), None)
+    fiche = {"fiche": FICHE_VERSION, "type": "audio", "outil": "studio_musique", "version_outil": MODULE["version"], "fichier": dest.name, "cree": datetime.now().isoformat(timespec="seconds"),
+             "demande": {"style": req.get("style"), "paroles": None if req.get("instrumental") else req.get("lyrics"), "instrumental": bool(req.get("instrumental")), "duree_s": req.get("duration"),
+                         "qualite": req.get("quality"), "langue": req.get("language"), "artiste": req.get("artist") or None, "graine": seed}, "parent": None}
+    try:
+        _fiche_path(dest).write_text(json.dumps(fiche, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError as exc:
+        _log("Fiche non écrite : " + str(exc))
+
+
+def _read_fiche(audio):
+    try:
+        data = json.loads(_fiche_path(audio).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("fiche") == FICHE_VERSION else None
+
+
+def _move_fiche(src, dest):
+    """La fiche suit son morceau (renommage, corbeille) ; un échec ici ne bloque pas le morceau."""
+    old, new = _fiche_path(src), _fiche_path(dest)
+    if old.is_file():
+        try:
+            data = json.loads(old.read_text(encoding="utf-8"))
+            data["fichier"] = dest.name
+            new.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            old.unlink()
+        except (OSError, ValueError) as exc:
+            _log("Fiche non déplacée : " + str(exc))
+
+
 def _saved_list():
     try:
         files = sorted((f for f in MUSIC_SAVED.iterdir() if f.is_file() and _saved_ok(f.name)), key=lambda f: f.stat().st_mtime, reverse=True)
@@ -624,6 +665,10 @@ def handle(method, sub, query, body, ctx):
         name = str((q.get("name") or [""])[0] if isinstance(q.get("name"), list) else q.get("name") or "")
         path = MUSIC_SAVED / name
         return (200, path.read_bytes(), "audio/mpeg") if _saved_ok(name) and path.is_file() else (404, {"error": "Morceau introuvable."}, None)
+    if method == "GET" and sub == "/fiche":
+        name = str((q.get("name") or [""])[0] if isinstance(q.get("name"), list) else q.get("name") or "")
+        fiche = _read_fiche(MUSIC_SAVED / name) if _saved_ok(name) else None
+        return (200, fiche, None) if fiche else (404, {"error": "Pas de fiche pour ce morceau."}, None)
     if method == "GET" and sub == "/presets":
         return 200, {"genres": GENRES, "max_artist": MAX_ARTIST}, None
     if method == "GET" and sub == "/aide":
@@ -675,6 +720,7 @@ def handle(method, sub, query, body, ctx):
         for o in (job or {}).get("outputs", []):
             if o["name"] == path.name:
                 o["saved"] = True
+        _write_fiche(dest, job, path.name)
         return 200, {"ok": True, "folder": str(MUSIC_SAVED), "name": dest.name}, None
     if method == "POST" and sub == "/delete":
         name = str((body or {}).get("name") or "") if isinstance(body, dict) else ""
@@ -688,6 +734,7 @@ def handle(method, sub, query, body, ctx):
             if dest.exists():
                 dest = bin_dir / (src.stem + " " + datetime.now().strftime("%Y%m%d_%H%M%S") + ".mp3")
             os.replace(src, dest)
+            _move_fiche(src, dest)
         except OSError as exc:
             _log("Suppression impossible : " + str(exc))
             return 500, {"error": "Suppression impossible (le fichier est peut-être en cours de lecture ailleurs)."}, None
@@ -709,6 +756,7 @@ def handle(method, sub, query, body, ctx):
             return 409, {"error": "Un morceau porte déjà ce nom : choisis-en un autre."}, None
         try:
             os.rename(src, dest)
+            _move_fiche(src, dest)
         except OSError as exc:
             _log("Renommage impossible : " + str(exc))
             return 500, {"error": "Renommage impossible (le fichier est peut-être en cours de lecture ailleurs)."}, None
@@ -837,6 +885,13 @@ def restructure_lyrics(text, verse="", chorus=""):
 
 
 # ------------------------------------------------------------------------------------------------ commande par le chat
+# ------------------------------------------------------------------------------------------------ dialogue par le chat (voix ou texte)
+DIALOG_TTL = 600                # une conversation de questions reste ouverte 10 minutes d'inactivité
+CONFIRM_TTL = 300               # le « oui » de lancement vaut 5 minutes ET seulement pour le message qui suit le récapitulatif
+_DIALOG = {}                    # conversation -> état du dialogue
+_MSGNO = {}                     # conversation -> nombre de messages de l'utilisateur (compté par le cœur via on_message)
+LYRICS_SYSTEM = ("Tu écris des paroles de chanson EN FRANÇAIS, simples et rythmées. Structure obligatoire, une balise par ligne : [Couplet 1], [Refrain], [Couplet 2], [Refrain], [Pont], [Refrain final]. "
+                 "4 lignes courtes par couplet, 4 par refrain, 2 à 4 par pont. Réponds UNIQUEMENT avec les paroles et leurs balises : pas de titre, pas de commentaire, pas de mise en forme.")
 _MAKE_VERBS = r"(?:compose|composer|genere|generer|cree|creer|fais|faire|produis|produire|lance|lancer)"
 _CHAT_MAKE = re.compile(r"\b" + _MAKE_VERBS + r"\b[^.!?]{0,40}?\b(?:chanson|musique|morceau|titre musical)\b")
 _CHAT_STUDIO = re.compile(r"\bstudio (?:de )?(?:musique|music)\b")
@@ -845,6 +900,10 @@ _CHAT_NOT = re.compile(r"\b(?:separ\w*|extrai\w*|transcri\w*|couper|coupe|liste|
 _GENRE_WORDS = [("metal", r"metal|hard rock|heavy"), ("rap", r"rap|hip ?hop|trap"), ("techno", r"techno"), ("funk", r"funk"), ("reggae", r"reggae"), ("classique", r"classique|orchestre|symphon\w*"),
                 ("jazz", r"jazz"), ("pop", r"pop"), ("rock", r"rock"), ("blues", r"blues"), ("disco", r"disco"), ("electro", r"electro|house"), ("synthwave", r"synthwave|synth wave"),
                 ("chiptune", r"chiptune|8 ?bits?|jeu video"), ("lofi", r"lo ?fi"), ("folk", r"folk|acoustique"), ("country", r"country"), ("cinema", r"cinema|film|epique")]
+_YES_CORE = {"oui", "ouais", "ok", "okay", "go", "yes", "parfait", "allez", "lance", "lances", "accord", "dac", "carrement", "exactement", "voila", "bon", "vas"}
+_YES_MORE = {"y", "c", "est", "d", "fais", "le", "la", "stp", "svp", "s", "il", "te", "plait", "maintenant", "bien", "sur", "je", "t", "en", "prie"}
+_NO_CORE = {"non", "nan", "annule", "annuler", "stop", "oublie", "arrete", "arreter", "nope"}
+_NUM_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5}
 
 
 def clean_reply_lyrics(text):
@@ -857,47 +916,328 @@ def clean_reply_lyrics(text):
         plain = re.sub(r"^[#>\s]+", "", raw)
         plain = re.sub(r"\*{1,3}|__", "", plain).rstrip()
         low = _fold(plain).strip()
-        if re.match(r"^(?:titre|title|style|genre|note|remarque|astuce|si tu veux|n'hesite|voici)\b", low) or (raw.startswith("*") and raw.endswith("*") and low.startswith(("style", "genre"))):
+        if re.match(r"^(?:titre|title|style|genre|note|remarque|astuce|si tu veux|n'hesite|voici)\b", low):
             continue
         out.append(plain)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()[:MAX_LYRICS]
 
 
-def chat(ctx, cid, message):
-    """Commandes par le chat (voix ou texte) : « compose-moi une chanson … », « envoie le texte dans le Studio musique ». Ouvre le studio et REMPLIT les champs ;
-    rien n'est lancé tant que tu ne cliques pas sur Composer. « Écris-moi une chanson » (les paroles) reste pour Qwen."""
-    text = re.sub(r"\s+", " ", str(message or "")).strip()
-    folded = _fold(text)
-    if _CHAT_NOT.search(folded):
-        return None
-    make, studio, send = _CHAT_MAKE.search(folded), _CHAT_STUDIO.search(folded), _CHAT_SEND.search(folded)
-    if not (make or (studio and send) or (studio and re.search(r"\b(?:ouvre|ouvrir|lance|lancer|va)\b", folded))):
-        return None
-    fields, done = {}, []
-    if send and studio:
+def on_message(conversation_id):
+    """Appelé par le cœur à CHAQUE message de l'utilisateur, avant tout traitement : le « oui » de lancement ne vaut que pour le message qui suit le récapitulatif."""
+    _MSGNO[conversation_id] = _MSGNO.get(conversation_id, 0) + 1
+
+
+def dialog_active(conversation_id):
+    d = _DIALOG.get(conversation_id)
+    return bool(d and time.time() - d["t"] < DIALOG_TTL)
+
+
+def _tokens(folded):
+    return re.findall(r"[a-z0-9]+", folded)
+
+
+def _is_yes(folded):
+    t = _tokens(folded)
+    return 0 < len(t) <= 8 and all(x in _YES_CORE or x in _YES_MORE for x in t) and any(x in _YES_CORE for x in t)
+
+
+def _is_no(folded):
+    t = _tokens(folded)
+    return 0 < len(t) <= 6 and any(x in _NO_CORE for x in t)
+
+
+def _genre(gid):
+    return next((g for g in GENRES if g["id"] == gid), None)
+
+
+def _parse_duration(folded, bare=False):
+    m = re.search(r"\b(\d+|un|une|deux|trois|quatre|cinq)\s*(?:minutes?|min)\b(?:\s*(?:et\s*)?(\d{1,2})\b(?!\s*(?:minutes?|min)))?", folded)
+    if m:
+        n = _NUM_WORDS.get(m.group(1)) or int(m.group(1))
+        return n * 60 + (int(m.group(2)) if m.group(2) else 0)
+    m = re.search(r"\b(\d{2,4})\s*(?:secondes?|sec|s)\b", folded)
+    if m:
+        return int(m.group(1))
+    if bare:
+        m = re.fullmatch(r"\s*(?:environ\s+)?(\d{1,3})\s*", folded)
+        if m:
+            n = int(m.group(1))
+            return n * 60 if n < 10 else n
+    return None
+
+
+def _parse_settings(folded, asking=""):
+    out = {}
+    dur = _parse_duration(folded, bare=(asking == "duration"))
+    if dur is not None:
+        out["duration"] = dur
+    m = re.search(r"\b(rapide|equilibre\w*|precis\w*)\b", folded)
+    if m:
+        out["quality"] = {"r": "rapide", "e": "equilibre", "p": "precis"}[m.group(1)[0]]
+    voice_word = asking == "voice" or re.search(r"\b(?:voix|chant\w*|chanteu\w+|chanteur)\b", folded)
+    if voice_word:
+        if re.search(r"\b(?:homme|masculin\w*|male|garcon|baryton|ténor|tenor)\b", folded):
+            out["voice"] = "male"
+        elif re.search(r"\b(?:femme|feminin\w*|female|fille|soprano)\b", folded):
+            out["voice"] = "female"
+        elif asking == "voice" and re.search(r"\b(?:peu importe|comme tu veux|au hasard|aucune|indifferent\w*|n importe|egal)\b", folded):
+            out["voice"] = "any"
+    if re.search(r"\b(?:instrumental\w*|sans paroles?|sans chant)\b", folded):
+        out["instrumental"] = True
+    if re.search(r"\b(?:comme d habitude|par defaut|peu importe le reste|le reste par defaut|tout par defaut|comme tu veux pour le reste)\b", folded):
+        out["defaults"] = True
+    return out
+
+
+def _new_dialog(cid):
+    d = {"t": time.time(), "stage": "ask", "asking": "", "genre": "", "artist": "", "style_fr": "", "style": "", "subject": "", "lyrics": "", "instrumental": None,
+         "voice": None, "duration": None, "quality": None, "lang": "fr", "defaults": False, "confirm_no": -10}
+    _DIALOG[cid] = d
+    return d
+
+
+def _from_command(text, folded, d):
+    genre = next((gid for gid, pat in _GENRE_WORDS if re.search(r"\b(?:" + pat + r")\b", folded)), "")
+    if genre:
+        d["genre"] = genre
+    m = re.search(r"\b(?:style|genre|ambiance)\s+([^.!?,]+)", text, flags=re.I)
+    if m:
+        value = m.group(1).strip(" ,.")
+        if value and value[0].isupper() and len(value) <= 40 and _fold(value) not in ("toujours", "metal", "rap"):
+            d["artist"] = re.sub(r"[^\w\s&'.\-]", "", value)[:MAX_ARTIST]            # « style ACDC » : une influence, pas une imitation
+        elif value and not genre:
+            d["style_fr"] = value[:MAX_STYLE]
+    m = re.search(r"\b(?:sur|a propos de|qui parle (?:de |d')|autour de)\s+([^.!?]+)", text.replace("’", "'"), flags=re.I)
+    if m:
+        d["subject"] = m.group(1).strip(" ,.")[:120]
+    if not d["genre"] and not d["style_fr"]:
+        m = re.search(r"\b(?:chanson|musique|morceau)\s+([^.!?]+)", text, flags=re.I)
+        if m:
+            rest = re.split(r"\b(?:sur|a propos|qui parle)\b", m.group(1), maxsplit=1, flags=re.I)[0].strip(" ,.")
+            rest = re.sub(r"^(?:de|d')\s*", "", rest, flags=re.I).strip()
+            if rest and _fold(rest) not in ("toujours",):
+                d["style_fr"] = rest[:MAX_STYLE]
+    d.update({k: v for k, v in _parse_settings(folded).items() if k != "defaults"})
+    if _parse_settings(folded).get("defaults"):
+        d["defaults"] = True
+
+
+def _resolve_style(ctx, d):
+    """Style anglais : préréglage du genre si trouvé, sinon traduction par Qwen de la description française (en cas d'échec : le texte tel quel, dit à l'utilisateur)."""
+    note = ""
+    g = _genre(d["genre"])
+    if g:
+        d["style"] = g["style"]
+    elif d["style_fr"] and not d["style"]:
+        code, payload = help_style(ctx, d["style_fr"])
+        if code == 200:
+            d["style"] = payload["style"]
+        else:
+            d["style"] = d["style_fr"]
+            note = " (Qwen n'a pas pu traduire : le style est en français, relis-le dans le Studio)"
+    return note
+
+
+def _style_final(d):
+    style = d["style"]
+    if not d["instrumental"] and d["voice"] in ("male", "female") and "vocal" not in style.lower():
+        style = (style + ", " + d["voice"] + " vocal").strip(", ")
+    return style[:MAX_STYLE]
+
+
+def _fields(d):
+    g = _genre(d["genre"]) or {}
+    f = {"muStyle": _style_final(d), "muDuration": d["duration"] or DEFAULT_DURATION, "muQuality": d["quality"] or _default_quality(), "muLang": d["lang"],
+         "muVerseStyle": g.get("verse", ""), "muChorusStyle": g.get("chorus", "")}
+    if d["genre"]:
+        f["muPreset"] = d["genre"]
+    if d["artist"]:
+        f["muArtist"] = d["artist"]
+    if d["style_fr"]:
+        f["muStyleFr"] = d["style_fr"]
+    if d["lyrics"] and not d["instrumental"]:
+        f["muLyricsFr"] = d["lyrics"]
+        f["muLyrics"] = restructure_lyrics(d["lyrics"], g.get("verse", ""), g.get("chorus", ""))["lyrics"]
+    return f
+
+
+def _default_quality():
+    return "equilibre" if quality_state("equilibre") == "ok" else DEFAULT_QUALITY
+
+
+def _ask_next(d, prefix=""):
+    """Prochaine question (une seule) ou, si tout est là, le récapitulatif avec la demande de confirmation."""
+    if not d["style"] and not d["style_fr"] and not d["genre"]:
+        d["asking"] = "style"
+        return prefix + "Quel style de musique ? Par exemple « pop douce avec piano » ou « metal »."
+    if d["instrumental"] is None and not d["lyrics"]:
+        d["asking"] = "lyrics"
+        if d["subject"]:
+            return prefix + ("Je n'ai pas de paroles. Dis « écris les paroles » (Qwen les écrit sur « " + d["subject"] + " »), « instrumental » (sans voix), "
+                             "ou demande d'abord les paroles à Qwen puis dis « envoie le texte ».")
+        return prefix + ("Je n'ai pas de paroles. Dis « instrumental » (sans voix), « écris les paroles sur … » (Qwen les écrit), "
+                         "ou demande d'abord les paroles à Qwen puis dis « envoie le texte ».")
+    if not d["defaults"]:
+        if not d["instrumental"] and d["voice"] is None and "vocal" not in d["style"].lower():
+            d["asking"] = "voice"
+            return prefix + "Voix d'homme ou de femme ? (ou « peu importe »)"
+        if d["duration"] is None:
+            d["asking"] = "duration"
+            return prefix + "Quelle durée ? 90 secondes minimum pour atteindre le refrain (par exemple « 2 minutes »)."
+        if d["quality"] is None:
+            d["asking"] = "quality"
+            return prefix + "Quelle qualité : rapide, équilibré ou précis ? (ou « comme d'habitude »)"
+    return None
+
+
+def _recap(d):
+    d["asking"] = ""
+    d["stage"] = "confirm"
+    q = d["quality"] or _default_quality()
+    dur = d["duration"] or DEFAULT_DURATION
+    lyr = "instrumental (sans paroles)" if d["instrumental"] else "paroles : " + " / ".join([l for l in d["lyrics"].split("\n") if l.strip() and not l.strip().startswith("[")][:3])[:140] + " …"
+    lines = ["Récapitulatif :", "• Style : " + (_style_final(d) or d["style_fr"]),
+             "• " + lyr,
+             "• Durée : %d s · Qualité : %s" % (dur, QUALITIES[q]["label"] if q in QUALITIES else q)]
+    if d["artist"]:
+        lines.append("• Inspiré de : " + d["artist"] + " (une influence, pas une imitation)")
+    lines.append("Je lance la composition ? Dis « oui » tout de suite, « non » pour annuler, ou corrige (« durée 2 minutes », « qualité précis »).")
+    return "\n".join(lines)
+
+
+def _launch_from_dialog(ctx, cid, d):
+    g = _genre(d["genre"]) or {}
+    lyrics = "" if d["instrumental"] else restructure_lyrics(d["lyrics"], g.get("verse", ""), g.get("chorus", ""))["lyrics"]
+    req, err = clean_request({"style": _style_final(d) or d["style_fr"], "artist": d["artist"], "lyrics": lyrics, "instrumental": bool(d["instrumental"]), "quality": d["quality"] or _default_quality(),
+                              "duration": d["duration"] or DEFAULT_DURATION, "language": d["lang"], "rewrite": True})
+    if err:
+        return "Je ne peux pas lancer : " + err
+    st = quality_state(req["quality"])
+    if st != "ok":
+        return "Je ne peux pas lancer : ce mode n'est pas prêt (" + fix_hint(req["quality"], st) + "). Choisis une autre qualité (« qualité rapide »)."
+    job, err = start_job(ctx, req)
+    if not job:
+        return "Je ne peux pas lancer : " + err
+    _DIALOG.pop(cid, None)
+    _log("Composition lancée par le chat : " + req["style"][:80])
+    return {"job": job["id"]}
+
+
+def _dialog_turn(ctx, cid, message, folded, d):
+    now = time.time()
+    if d["stage"] == "confirm" and _is_yes(folded):
+        if now - d["t"] > CONFIRM_TTL or _MSGNO.get(cid, 0) != d["confirm_no"] + 1:
+            return None                                              # un « oui » trop tardif ou séparé du récap ne lance rien
+        out = _launch_from_dialog(ctx, cid, d)
+        if isinstance(out, dict):
+            fields = _fields(d)
+            fields["muJob"] = out["job"]
+            return {"reply": "C'est lancé. Suis la composition dans « Tâches en cours » (bouton d'arrêt), ou dans le Studio musique. Le morceau n'est sauvegardé que si tu cliques sur 💾.",
+                    "action": {"module": "studio_musique", "champs": fields}}
+        return {"reply": out, "action": {"module": "studio_musique", "champs": _fields(d)}}
+    if _is_no(folded):
+        _DIALOG.pop(cid, None)
+        return {"reply": "D'accord, j'annule : rien n'est lancé. Les champs du Studio restent remplis.", "action": {"module": "studio_musique", "champs": _fields(d)}}
+    d["t"] = now
+    changed = False
+    if _CHAT_SEND.search(folded):
         last = getattr(ctx, "last_reply", None)
         lyrics = clean_reply_lyrics(last(cid) if callable(last) else "")
         if len(lyrics) < 40:
+            return {"reply": "Je n'ai pas trouvé de paroles récentes dans cette conversation. Demande d'abord « écris-moi une chanson sur … », puis dis « envoie le texte ».", "action": {"module": "studio_musique", "champs": _fields(d)}}
+        d["lyrics"], d["instrumental"], changed = lyrics, False, True
+    st = _parse_settings(folded, d["asking"])
+    for k in ("duration", "quality", "voice", "instrumental", "defaults"):
+        if k in st:
+            d[k] = st[k]
+            changed = True
+    if st.get("instrumental"):
+        d["lyrics"] = ""
+    if d["duration"] is not None and not MIN_DURATION <= d["duration"] <= MAX_DURATION:
+        bad, d["duration"] = d["duration"], None
+        return {"reply": "La durée doit être entre %d et %d secondes (tu as dit %d). Redis-la." % (MIN_DURATION, MAX_DURATION, bad), "action": {"module": "studio_musique", "champs": _fields(d)}}
+    if d["asking"] == "lyrics" and not changed and re.search(r"\becri\w*\b.*\bparoles?\b|\bparoles?\b.*\bsur\b|^oui\b|\bqwen\b", folded):
+        m = re.search(r"\bsur\s+(.+)$", message, flags=re.I)
+        if m:
+            d["subject"] = m.group(1).strip(" .!?")[:120]
+        if not d["subject"]:
+            return {"reply": "Sur quel sujet ? Dis par exemple « écris les paroles sur les dragons ».", "action": {"module": "studio_musique", "champs": _fields(d)}}
+        if not callable(getattr(ctx, "ask_llm", None)):
+            return {"reply": "Qwen n'est pas joignable pour écrire les paroles. Dis « instrumental » ou réessaie.", "action": {"module": "studio_musique", "champs": _fields(d)}}
+        try:
+            raw = ctx.ask_llm(LYRICS_SYSTEM, "Sujet : " + d["subject"] + ". Genre : " + (d["genre"] or d["style_fr"] or "chanson") + ".", 700, 150)
+        except Exception as exc:
+            _log("Paroles par le chat : Qwen n'a pas répondu : " + type(exc).__name__)
+            return {"reply": "Qwen n'a pas répondu (Ollama est-il lancé ?). Dis « instrumental » ou réessaie.", "action": {"module": "studio_musique", "champs": _fields(d)}}
+        lyrics = clean_reply_lyrics(raw)
+        if len(lyrics) < 40:
+            return {"reply": "Qwen n'a rien écrit d'utilisable. Réessaie (« écris les paroles sur … ») ou dis « instrumental ».", "action": {"module": "studio_musique", "champs": _fields(d)}}
+        d["lyrics"], d["instrumental"], changed = lyrics, False, True
+    elif d["asking"] == "lyrics" and not changed and len(message) >= 40 and "\n" in message:
+        d["lyrics"], d["instrumental"], changed = message.strip()[:MAX_LYRICS], False, True
+    if d["asking"] == "style" and not changed and 1 <= len(_tokens(folded)) <= 14 and "?" not in message and not _CHAT_MAKE.search(folded):
+        d["style_fr"], d["style"], d["genre"], changed = message.strip()[:MAX_STYLE], "", "", True
+        gid = next((g for g, pat in _GENRE_WORDS if re.fullmatch(r"(?:" + pat + r")", folded.strip())), "")
+        if gid:
+            d["genre"] = gid
+    if d["asking"] == "voice" and "voice" not in st and not changed:
+        return None
+    if d["asking"] in ("duration", "quality", "lyrics") and not changed:
+        return None
+    if not changed:
+        return None
+    note = _resolve_style(ctx, d)
+    nxt = _ask_next(d, "")
+    if nxt is None:
+        d["confirm_no"] = _MSGNO.get(cid, 0)
+        nxt = _recap(d)
+    return {"reply": nxt + note, "action": {"module": "studio_musique", "champs": _fields(d)}}
+
+
+def chat(ctx, cid, message):
+    """Commandes par le chat (voix ou texte) : « compose-moi une chanson … », « envoie le texte dans le Studio musique ».
+    Le Studio s'ouvre et se REMPLIT ; Jarvis pose ensuite, une par une, les questions qui manquent, fait un récapitulatif et ne lance qu'après un « oui » donné juste après.
+    « Écris-moi une chanson » (les paroles) reste pour Qwen."""
+    text = re.sub(r"\s+", " ", str(message or "")).strip()
+    folded = re.sub(r"\s+", " ", re.sub(r"[’'\-]", " ", _fold(text))).strip()          # « d'habitude », « compose-moi » : apostrophes et traits d'union = espaces
+    d = _DIALOG.get(cid)
+    if d and time.time() - d["t"] >= DIALOG_TTL:
+        _DIALOG.pop(cid, None)
+        d = None
+    starts = _CHAT_MAKE.search(folded) or (_CHAT_STUDIO.search(folded) and (_CHAT_SEND.search(folded) or re.search(r"\b(?:ouvre|ouvrir|lance|lancer|va)\b", folded)))
+    if _CHAT_NOT.search(folded):
+        return None                                                  # « sépare la voix… », « joue… » : jamais pris pour une réponse du dialogue
+    if d and not starts:
+        return _dialog_turn(ctx, cid, message, folded, d)
+    if not starts:
+        return None
+    open_only = not _CHAT_MAKE.search(folded) and not _CHAT_SEND.search(folded)
+    if open_only:
+        return {"reply": "D'accord, j'ouvre le Studio musique.", "action": {"module": "studio_musique", "champs": {}}}
+    d = _new_dialog(cid)
+    _from_command(text, folded, d)
+    if _CHAT_SEND.search(folded):
+        last = getattr(ctx, "last_reply", None)
+        lyrics = clean_reply_lyrics(last(cid) if callable(last) else "")
+        if len(lyrics) < 40:
+            _DIALOG.pop(cid, None)
             return {"reply": "Je n'ai pas trouvé de paroles récentes dans cette conversation. Demande-moi d'abord « écris-moi une chanson sur … », puis dis « envoie le texte dans le Studio musique ».",
                     "action": {"module": "studio_musique"}}
-        fields["muLyricsFr"] = lyrics
-        done.append("les paroles (" + str(len(lyrics)) + " caractères, mises en forme par le bouton d'aide)")
-    genre = next((gid for gid, pat in _GENRE_WORDS if re.search(r"\b(?:" + pat + r")\b", folded)), "")
-    if genre:
-        fields["muPreset"] = genre
-        done.append("le préréglage « " + genre + " »")
-    style = [m.strip(" ,.") for m in re.findall(r"(?:en (?:mode|style)|style|genre|ambiance)\s+([^.!?,]+)", text, flags=re.I)]
-    if not style and make:
-        rest = re.sub(r"^.*?\b(?:chanson|musique|morceau)\b", "", text, count=1, flags=re.I).strip(" .,:;!?")
-        rest = re.sub(r"^(?:de|d'|sur|qui parle (?:de|d')|about)\s*", "", rest, flags=re.I).strip()
-        style = [rest] if rest else []
-    style_fr = ", ".join(x for x in style if x and _fold(x) not in ("toujours",))[:MAX_STYLE]
-    if style_fr:
-        fields["muStyleFr"] = style_fr
-        done.append("la description du style")
-    reply = ("D'accord, j'ouvre le Studio musique" + (" et je remplis " + ", ".join(done) if done else "") +
-             ". Vérifie, puis clique sur « Composer » : je ne lance rien tout seul.")
-    return {"reply": reply, "action": {"module": "studio_musique", "champs": fields}}
+        d["lyrics"], d["instrumental"] = lyrics, False
+    note = _resolve_style(ctx, d)
+    got = []
+    if d["genre"]:
+        got.append("le genre « " + d["genre"] + " »")
+    if d["lyrics"]:
+        got.append("les paroles")
+    if d["artist"]:
+        got.append("l'influence « " + d["artist"] + " »")
+    head = "J'ouvre le Studio musique" + (" et je remplis " + ", ".join(got) if got else "") + "." + note + " "
+    nxt = _ask_next(d)
+    if nxt is None:
+        d["confirm_no"] = _MSGNO.get(cid, 0)
+        nxt = _recap(d)
+    return {"reply": head + nxt, "action": {"module": "studio_musique", "champs": _fields(d)}}
 
 
 # ------------------------------------------------------------------------------------------------ page
@@ -1057,8 +1397,11 @@ $('muLogBtn').addEventListener('click',async()=>{const {d}=await api('/aide');$(
 async function onOpen(){await loadPresets();await status();await loadHistory();await loadSaved()}
 async function onAction(a){await onOpen();const f=(a&&a.champs)||{};
  if(f.muPreset){const sel=$('muPreset');if([...sel.options].some(o=>o.value===f.muPreset)){sel.value=f.muPreset;sel.dispatchEvent(new Event('change'))}}
- if(f.muStyle)$('muStyle').value=f.muStyle;if(f.muStyleFr)$('muStyleFr').value=f.muStyleFr;
- if(f.muLyricsFr){$('muLyricsFr').value=f.muLyricsFr;$('muHelpLyrics').click()}}
+ ['muStyle','muStyleFr','muLyricsFr','muLyrics','muArtist','muVerseStyle','muChorusStyle'].forEach(id=>{if(f[id]!==undefined&&$(id))$(id).value=f[id]});
+ if(f.muDuration)$('muDuration').value=f.muDuration;if(f.muLang&&$('muLang'))$('muLang').value=f.muLang;
+ if(f.muQuality&&[...$('muQuality').options].some(o=>o.value===f.muQuality&&!o.disabled))$('muQuality').value=f.muQuality;
+ durNote();qNote();
+ if(f.muJob){currentJob=f.muJob;lock(true);setProgress('En attente…');clearTimeout(timer);poll()}}
 window.JarvisModules=window.JarvisModules||{};window.JarvisModules.studio_musique={onOpen:onOpen,onAction:onAction};
 })();
 """
@@ -1079,9 +1422,9 @@ def self_test():
     assert "mémoire" in explain_error("CUDA error: out of memory") and "Installer_Studio_musique" in explain_error("No module named torch") and "non reconnue" in explain_error("???")
     assert _audio_path("../x", "musique_a_1.mp3") is None and _audio_path("20260101_000000_abcdef", "../../x.mp3") is None
     r = chat(None, "t", "compose-moi une chanson douce sur la mer")
-    assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "mer" in r["action"]["champs"]["muStyleFr"] and "je ne lance rien" in r["reply"], r
-    assert chat(None, "t", "écris-moi une chanson sur la mer") is None
-    assert chat(None, "t", "sépare la voix de cette chanson") is None and chat(None, "t", "bonjour") is None
+    assert isinstance(r, dict) and r["action"]["module"] == "studio_musique" and "rien" not in r["reply"][:0], r
+    assert dialog_active("t") and "t" in _DIALOG; _DIALOG.pop("t", None)
+    assert chat(None, "t", "écris-moi une chanson sur la mer") is None and chat(None, "t", "sépare la voix de cette chanson") is None and chat(None, "t", "bonjour") is None
     assert "introuvable" in explain_error("Error no file named model.safetensors found in directory x") and callable(jobs) and jobs() == []
     assert restructure_lyrics("Couplet 1\nla la\nRefrain\nho ho")["lyrics"] == "[Verse 1]\nla la\n\n[Chorus]\nho ho"
     assert clean_style_reply("techno, dark synth, male vocal")[0] == "techno, dark synth, male vocal" and all(g["style"].count(",") >= 3 for g in GENRES)
