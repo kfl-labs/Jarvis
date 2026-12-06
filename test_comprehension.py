@@ -2648,7 +2648,7 @@ class V831(V829):
         self.assertIn('id="ttsOff"', J.HTML)
         self.assertIn("off.classList.toggle('hidden',!(state==='ready'||state==='loading'))", J.HTML)
         self.assertIn("/api/mod/studio_vocal/tts-stop", J.HTML)
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
 
 
 for _n in [n for n in vars(V829) if n.startswith("test_")]:
@@ -6461,7 +6461,7 @@ def queue_cancel(ctx):
         import inspect
         src = inspect.getsource(J)
         self.assertIn("queueCall('now',{id:t.id})", src); self.assertIn("t.etat==='termine'&&t.relance", src); self.assertIn("⏰", src)
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
 
 
 class V8510AutoDiagnostic(unittest.TestCase):
@@ -6712,7 +6712,7 @@ class V8510AutoDiagnostic(unittest.TestCase):
         self.assertLess(a, b, "la route du diagnostic passe avant le mode réflexion")
         self.assertIn("Handler.do_POST = _v851_guard(Handler.do_POST)", src)
         self.assertIn("Handler.do_GET = _v851_guard(Handler.do_GET)", src)
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
 
     # ---- garde du serveur et tâches de fond
     def test_16_garde_du_serveur(self):
@@ -7934,6 +7934,28 @@ class V8530VoixXtts(unittest.TestCase):
         page.wait_for_timeout(800)
         self.assertTrue(page.evaluate("()=>activeAudio===null"), "rien n'est joué après l'arrêt")
         self.assertEqual(page.evaluate("()=>document.querySelector('.speak-btn').textContent"), "🔊 Lire à voix haute")
+
+    def test_06b_bouton_copier_sous_les_reponses(self):
+        page = self.open()
+        page.evaluate("()=>{window.__copied=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.__copied.push(t);return Promise.resolve()}},configurable:true})}")
+        page.evaluate("addMessage('assistant','**Titre**\\nChère Lucia,\\nMerci pour tout.')")
+        page.evaluate("addMessage('user','ma question')")
+        self.assertEqual(page.evaluate("()=>document.querySelectorAll('.message.user .copy-btn').length"), 0, "pas de bouton sur mes propres messages")
+        page.click(".message.assistant .copy-btn")
+        page.wait_for_function("()=>document.querySelector('.copy-btn').textContent==='✓ Copié'", timeout=3000)
+        self.assertEqual(page.evaluate("()=>window.__copied"), ["Titre\nChère Lucia,\nMerci pour tout."], "texte copié sans le gras, mots intacts")
+        page.wait_for_function("()=>document.querySelector('.copy-btn').textContent==='📋 Copier'", timeout=4000)
+        # réponse longue repliée : tout le texte est copié
+        long = "ligne\\n" * 30
+        page.evaluate("t=>addMessage('assistant',t)", "x" * 50 + "\n" * 20 + "fin")
+        page.locator(".message.assistant .copy-btn").nth(1).click()
+        page.wait_for_function("()=>window.__copied.length===2", timeout=3000)
+        self.assertTrue(page.evaluate("()=>window.__copied[1].endsWith('fin')"))
+        # refus du presse-papiers ET de la méthode de secours : jamais de faux « Copié »
+        page.evaluate("()=>{Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new Error('no'))},configurable:true});document.execCommand=()=>false}")
+        page.locator(".message.assistant .copy-btn").nth(0).click()
+        page.wait_for_function("()=>document.querySelector('.copy-btn').textContent.startsWith('Copie impossible')", timeout=3000)
+        self.assertNotIn("Copié", page.evaluate("()=>document.querySelector('.copy-btn').textContent"))
 
     def test_06_erreur_xtts_message_clair(self):
         page = self.open(speak="chargement impossible")
@@ -14109,7 +14131,7 @@ class V8610EcranVoir(unittest.TestCase):
         self.assertFalse(c.garde_stopped()); self.assertTrue(callable(c.garde_log))
 
     def test_08_le_module_se_charge_dans_jarvis(self):
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
         J._module_load_file(pathlib.Path(J.__file__).parent / "modules" / "ecran.py", "ecran")
 
 
@@ -16823,7 +16845,7 @@ class V0865CarteGraphique(unittest.TestCase):
     def test_10_page(self):
         for needle in ("gpuBtn", "gpuPanel", "/api/gpu/release", "/api/gpu/priority", "Priorité à la voix"):
             self.assertIn(needle, J.HTML)
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
 
 
 class V0865InstallationPropre(unittest.TestCase):
@@ -16958,7 +16980,7 @@ class V0865aReglagesEtParametres(unittest.TestCase):
         self.assertTrue(rows); self.assertEqual(rows[0]["label"], "Paramètres de Windows : ouverture"); self.assertEqual(rows[0]["statut"], "verifie")
 
     def test_11_versions(self):
-        self.assertEqual(J.VERSION, "8.86.1"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
+        self.assertEqual(J.VERSION, "8.86.2"); self.assertEqual(self.E.MODULE["version"], "0.9.5")
 
 
 # =====================================================================================================================
@@ -23729,7 +23751,7 @@ class V08750CarnetOnglet(unittest.TestCase):
     def test_01_la_page_a_le_bouton_et_la_fenetre(self):
         page = self.open_page(self.CONFIG)
         self.assertTrue(page.is_visible("#carnetButton")); self.assertFalse(page.is_visible("#cnModal"))
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
         page.click("#carnetButton"); page.wait_for_selector("#cnModal:not(.hidden)")
         page.wait_for_function("()=>document.getElementById('cnCount').textContent!==''")
         self.assertEqual(page.inner_text("#cnCount"), "0 mot sur 300"); self.assertIn("Le carnet est vide", page.inner_text("#cnList"))
@@ -25397,7 +25419,7 @@ class V08790CoeurVoix(unittest.TestCase):
             J._GPU_HOOK[0] = saved
 
     def test_03_version(self):
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
 
 
 # =====================================================================================================================================
@@ -25862,7 +25884,7 @@ for _n in [n for n in vars(V829) if n.startswith("test_") and n not in vars(V088
 
 class V08800Version(unittest.TestCase):
     def test_01_version(self):
-        self.assertEqual(J.VERSION, "8.86.1")
+        self.assertEqual(J.VERSION, "8.86.2")
 
 
 class V08800PageLicence(unittest.TestCase):
